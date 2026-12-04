@@ -2740,7 +2740,8 @@ async function openBook(id){
     b.last=Date.now();bk.put(b).catch(()=>{});
     $("rd-mode").setAttribute("aria-pressed",RD.mode==="text");$("reader").classList.toggle("textmode",RD.mode==="text");
     $("rd-bm").classList.toggle("on",!!b.mark);bmHide();
-    RD.want=b.mark?{m:b.mark.m,n:b.mark.n,p:b.mark.p,f:b.mark.f,fromMark:1}:b.pos||null;
+    // cartea se deschide mereu unde ai rămas (locul se salvează singur); semnul de carte rămâne pe butonul 🔖
+    RD.want=b.pos?{...b.pos,resume:1}:b.mark?{m:b.mark.m,n:b.mark.n,p:b.mark.p,f:b.mark.f,fromMark:1}:null;
     if(RD.want)RD.cur=RD.want.n;
     layoutReader(RD.cur);
     clearInterval(rdTimerInt);rdTimerInt=setInterval(rdTimerTick,1000);rdTimerTick();
@@ -2779,7 +2780,7 @@ async function findCrop(doc){
   return {x:x0,y:y0,w:x1-x0,h:y1-y0};
 }
 function layoutReader(goTo){
-  const box=$("rd-pages");
+  const box=$("rd-pages");RD.aw=box.clientWidth;RD.rot=0;
   if(RD.io)RD.io.disconnect();
   if(RD.pages)RD.pages.forEach(unDraw);
   if(RD.mode==="text"){layoutText(goTo);return}
@@ -2995,7 +2996,12 @@ function updPage(){
   RD.cur=n;clearTimeout(RD.saveT);RD.saveT=setTimeout(saveProgress,700);
   $("rd-pg").textContent=`${n} / ${RD.doc.numPages}`;
 }
-function saveProgress(){if(!RD)return;const a=rdAnchor();if(a){RD.b.pos=a;RD.b.pg=a.n}else RD.b.pg=RD.cur;RD.b.last=Date.now();bk.put(RD.b).catch(()=>{})}
+function saveProgress(){if(!RD)return;const a=rdSafeAnchor();if(a){RD.b.pos={...a,t:Date.now(),auto:1};RD.b.pg=a.n}else RD.b.pg=RD.cur;RD.b.last=Date.now();bk.put(RD.b).catch(()=>{})}
+// locul citit e ținut minte continuu, dar numai cât ecranul are aceeași lățime:
+// la rotire textul se reașază și poziția veche de scroll ar arăta altă pagină (de ex. 20 → 40)
+function rdTrack(){if(!RD||!RD.pages)return;const w=$("rd-pages").clientWidth;if(RD.aw==null)RD.aw=w;if(w!==RD.aw||RD.rot)return;
+  if(RD.pin&&Date.now()<RD.pin.until){RD.an=RD.pin.a;return}const a=rdAnchor();if(a)RD.an=a}
+function rdSafeAnchor(){if(!RD)return null;const w=$("rd-pages").clientWidth;if(RD.rot||(RD.aw!=null&&w!==RD.aw))return RD.an||null;if(RD.pin&&Date.now()<RD.pin.until)return RD.pin.a;return rdAnchor()||RD.an||null}
 // ── locul exact în carte: pagina + paragraful + cât din el ai citit (linia de citit e la 25% din ecran) ──
 const RLINE=.25;
 function rdAnchor(){
@@ -3028,7 +3034,7 @@ function rdRestore(){
   const go=()=>{rdApply(a);RD.pin={a,until:Date.now()+4000};updPage()};
   const pg=RD.pages[a.n-1];
   if(RD.mode==="text"&&pg)fillText(pg).then(go);else go();
-  if(mk)toast("Continui de la semnul de carte 🔖");
+  if(mk)toast("Continui de la semnul de carte 🔖");else if(a.resume&&a.n>1)toast(`Continui de unde ai rămas · pagina ${a.n}`);
 }
 ["touchstart","wheel","mousedown"].forEach(ev=>$("rd-pages").addEventListener(ev,()=>{if(RD)RD.pin=null},{passive:true}));
 // ── semnul de carte: atingi un cuvânt (sau îl selectezi) → „Pune semnul aici” ──
@@ -3142,7 +3148,8 @@ function zoom(f){
   RD.want=rdAnchor();const nz=Math.min(3,Math.max(.6,Math.round(RD.z*f*100)/100));
   if(nz===RD.z)return;RD.z=nz;S.zoom=nz;save();layoutReader(RD.cur);
 }
-$("rd-pages").addEventListener("scroll",()=>{if(!rdRaf)rdRaf=requestAnimationFrame(()=>{rdRaf=0;updPage()})},{passive:true});
+let rdTrkT=0;
+$("rd-pages").addEventListener("scroll",()=>{if(!rdRaf)rdRaf=requestAnimationFrame(()=>{rdRaf=0;updPage()});clearTimeout(rdTrkT);rdTrkT=setTimeout(rdTrack,160)},{passive:true});
 $("rd-back").addEventListener("click",closeReader);
 $("bm-set").addEventListener("click",e=>{e.stopPropagation();if(bmPend){const m=Object.assign({},bmPend);delete m.sel;delete m.ctx;setMark(m)}bmHide();try{getSelection().removeAllRanges()}catch(_){}});
 $("bm-dex").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(m&&m.w&&window.Dex)Dex.open(m.w,m.ctx||"")});
@@ -3170,7 +3177,25 @@ $("rd-del").addEventListener("click",async()=>{
   bkGone.add(b.id);closeReader();removeBook(b.id);
 });
 let rdResize=0;
-addEventListener("resize",()=>{if(!RD)return;clearTimeout(rdResize);const an=rdAnchor();rdResize=setTimeout(()=>{if(!RD)return;RD.want=an;layoutReader(RD.cur)},250)});
+function rdOnResize(){
+  if(!RD||!RD.pages)return;const box=$("rd-pages"),w=box.clientWidth;
+  if(RD.aw==null){RD.aw=w;return}
+  if(w===RD.aw&&!RD.rot)return;                 // doar înălțimea s-a schimbat (bara de jos, tastatura): nimic de refăcut
+  if(!RD.rot){RD.rot=1;clearTimeout(rdTrkT);if(RD.pin&&Date.now()<RD.pin.until)RD.an=RD.pin.a}
+  clearTimeout(rdResize);
+  rdResize=setTimeout(()=>{
+    if(!RD)return;const an=RD.an,nw=box.clientWidth;
+    RD.aw=nw;RD.rot=0;
+    if(!an)return;
+    if(RD.mode==="text"){                         // textul s-a reașezat singur: doar ne întoarcem la același paragraf
+      const pg=RD.pages[an.n-1];const go=()=>{rdApply(an);RD.pin={a:an,until:Date.now()+2500};RD.an=an;updPage()};
+      pg?fillText(pg).then(go):go();
+    }else{RD.want=an;layoutReader(an.n)}
+  },300);
+}
+addEventListener("resize",rdOnResize);
+addEventListener("orientationchange",rdOnResize);
+if(window.visualViewport)visualViewport.addEventListener("resize",rdOnResize);
 
 // ── jurnal de seară: se salvează singur, pe zile ──
 S.journal=S.journal||{};
