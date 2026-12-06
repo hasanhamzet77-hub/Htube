@@ -15,8 +15,10 @@ function rank(id){
   return (/lite/.test(id)?0:100)+ver*10-(/preview|exp/.test(id)?3:0);
 }
 async function listModels(k){
-  const r=await fetch(BASE+"models?pageSize=200",{headers:{"x-goog-api-key":k}});
-  if(!r.ok){const er=new Error(r.status===400||r.status===403?"Cheia nu e validă.":"Google nu răspunde ("+r.status+").");er.status=r.status;throw er}
+  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),15000);
+  let r;try{r=await fetch(BASE+"models?pageSize=200",{headers:{"x-goog-api-key":k},signal:ctl.signal})}finally{clearTimeout(tm)}
+  if(!r.ok){let msg="";try{const j=await r.json();msg=(j.error&&j.error.message)||""}catch(_){}
+    const er=new Error(r.status===400||r.status===401||r.status===403?"Google spune că cheia nu e validă"+(msg?": "+msg.slice(0,140):"."):"Google nu răspunde ("+r.status+").");er.status=r.status;throw er}
   const j=await r.json();
   return (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent"))
     .map(m=>m.name.replace(/^models\//,"")).filter(id=>/^gemini-/.test(id)&&/flash/.test(id)&&!/image|tts|audio|live|thinking|embedding|vision|customtools|computer/.test(id))
@@ -72,10 +74,16 @@ async function chat({system,msgs,onText,max,signal,temp}){
   throw last||new Error("Niciun model Gemini disponibil acum.");
 }
 async function save(v){
-  v=String(v||"").trim();
-  if(!/^[\w-]{30,}$/.test(v))throw new Error("Cheia pare incompletă. Copiaz-o întreagă (începe de obicei cu AIza…).");
-  let L;try{L=await listModels(v)}catch(err){throw err.status?err:new Error(navigator.onLine===false?"Nu ai internet acum.":"Nu am putut verifica cheia la Google.")}
-  localStorage.setItem(KEY,v);models=L;try{localStorage.setItem("imp-gemini-models",JSON.stringify(L))}catch(_){}
+  v=String(v||"").replace(/[\s"'“”‘’]/g,"");
+  if(v.length<20)throw new Error("Cheia pare incompletă. Copiaz-o întreagă (începe cu AQ. sau AIza).");
+  let L=null,warn="";
+  try{L=await listModels(v)}catch(err){
+    if(err.status)throw err;
+    if(navigator.onLine===false)throw new Error("Nu ai internet acum.");
+    warn="Am salvat cheia, dar nu am putut-o verifica acum. Încearcă o întrebare.";
+  }
+  localStorage.setItem(KEY,v);models=L&&L.length?L:null;try{models?localStorage.setItem("imp-gemini-models",JSON.stringify(L)):localStorage.removeItem("imp-gemini-models")}catch(_){}
+  return warn;
   document.dispatchEvent(new Event("sage-key"));
 }
 function remove(){try{localStorage.removeItem(KEY);localStorage.removeItem("imp-gemini-models")}catch(_){}models=null;document.dispatchEvent(new Event("sage-key"))}
@@ -84,15 +92,16 @@ function form(intro){
   return `<div class="gm-on">${intro||""}
     <ol><li>Deschide <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><b>aistudio.google.com/apikey</b></a> și intră cu contul tău Google.</li>
     <li>Apasă <b>„Create API key”</b> și copiază cheia.</li><li>Lipește-o aici.</li></ol>
-    <form class="gm-keyf" autocomplete="off"><input class="gm-key" type="password" placeholder="AIza…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn" type="submit">Salvează</button></form>
+    <form class="gm-keyf" autocomplete="off"><input class="gm-key" type="text" placeholder="AQ.… sau AIza…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn" type="submit">Salvează</button></form><p class="gm-msg" hidden></p>
     <p class="gm-fine">Gratuit, fără card. Cheia stă doar pe acest telefon (nu ajunge în copia de siguranță sau pe GitHub). La varianta gratuită, Google poate folosi ce trimiți ca să-și îmbunătățească modelele, așa că nu trimite lucruri private.</p></div>`;
 }
 function wire(root,done){
   const f=root.querySelector(".gm-keyf");if(!f)return;
   f.addEventListener("submit",async ev=>{ev.preventDefault();const b=f.querySelector("button"),inp=f.querySelector(".gm-key");
-    b.disabled=true;b.textContent="Verific…";
-    try{await save(inp.value);toast("Cheia Gemini e salvată");done&&done()}
-    catch(err){toast(err.message||"Cheia nu merge");b.disabled=false;b.textContent="Salvează"}});
+    const msg=root.querySelector(".gm-msg"),say=(t,ok)=>{if(msg){msg.hidden=!t;msg.textContent=t||"";msg.classList.toggle("ok",!!ok)}};
+    inp.blur();b.disabled=true;b.textContent="Verific…";say("Verific cheia la Google…",1);
+    try{const w=await save(inp.value);toast(w||"Cheia Gemini e salvată ✓");done&&done()}
+    catch(err){say(err.message||"Cheia nu merge.");b.disabled=false;b.textContent="Salvează"}});
 }
 window.Gemini={has,chat,save,remove,form,wire,tail:()=>key().slice(-4)};
 })();
