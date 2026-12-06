@@ -1052,6 +1052,24 @@ nav.dark .tab[aria-selected="true"]{color:#fff}
 .anrow{display:grid;gap:3px;padding:11px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
 .anrow b{font-size:14.5px;font-weight:650;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .anrow small{font-size:12px;color:var(--muted)}
+/* ══════ ISTORICUL LECTURILOR ══════ */
+.rh-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 12px}.rh-sum.sm{grid-template-columns:repeat(3,1fr)}
+.rh-sum>div{padding:12px 6px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-align:center;display:grid;gap:3px}
+.rh-sum b{font:700 17px/1.1 var(--display)}.rh-sum small{font-size:11.5px;color:var(--muted)}
+.rh-f{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:6px}.rh-f::-webkit-scrollbar{display:none}
+.rh-f button{flex:none;padding:8px 13px;border-radius:999px;font-size:13px;font-weight:600;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--muted)}
+.rh-f button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rh-it{display:grid;gap:6px;width:100%;text-align:left;padding:14px;margin-top:8px;border-radius:18px;background:var(--card);border:1px solid var(--line);color:var(--ink);animation:rise .3s var(--ease) both}
+.rh-it:active{transform:scale(.99)}
+.rh-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rh-t b{font:600 15.5px/1.25 var(--serif);flex:1;min-width:60%}
+.rh-b{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--muted)}.rh-b.ok{background:rgba(48,164,108,.15);color:#30a46c}
+.rh-bar{height:6px;border-radius:9px;background:color-mix(in srgb,var(--ink) 8%,transparent);overflow:hidden}.rh-bar i{display:block;height:100%;border-radius:9px;background:var(--grad)}
+.rh-m{display:flex;justify-content:space-between;gap:8px;font-size:13px}.rh-m span:last-child{font-weight:600}
+.rh-it small{font-size:12px;color:var(--muted)}
+.rh-empty{padding:28px 18px;border-radius:20px;border:1px dashed var(--line);text-align:center}.rh-empty b{font-size:16px}.rh-empty p{font-size:14px;color:var(--muted);line-height:1.5}
+.rhs .gs-card{max-height:86dvh;overflow-y:auto}.rhs h3{font-family:var(--serif)}
+.rh-days{display:grid;gap:6px;margin:10px 0 14px}.rh-days div{display:grid;grid-template-columns:96px 1fr 62px;align-items:center;gap:8px;font-size:12.5px}
+.rh-days span{color:var(--muted);text-transform:capitalize}.rh-days i{height:8px;border-radius:9px;background:var(--grad);min-width:4px}.rh-days b{text-align:right;font-weight:600}
 /* ══════ CAUTĂ ÎN CARTE + DIACRITICE ══════ */
 #rd-find{position:absolute;right:14px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(24,24,30,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 6px 20px rgba(0,0,0,.25);transition:transform .15s,opacity .3s}
 #rd-find:active{transform:scale(.9)}#rd-find svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
@@ -1398,12 +1416,13 @@ button,a,label,summary{touch-action:manipulation}
   <section id="v-raft" hidden>
     <div class="ptop"><h2 class="ptitle">Raft</h2><span class="muted" id="bk-count"></span><button class="gbtn ghostb" id="bk-mus" aria-label="Muzică pentru citit"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>Muzică</button><label class="gbtn" for="bk-file"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>PDF</label></div>
     <input type="file" id="bk-file" accept="application/pdf,.pdf" multiple hidden>
-    <div class="subnav" data-subnav="raft"><button data-sub="carti">Cărți</button><button data-sub="notite">Notițe</button></div>
+    <div class="subnav" data-subnav="raft"><button data-sub="carti">Cărți</button><button data-sub="notite">Notițe</button><button data-sub="istoric">Istoric</button></div>
     <div class="subpg" data-of="raft" data-subpg="carti">
     <div id="bk-now"></div>
     <div class="shelves" id="shelf"></div>
     <p class="note">Atinge un cotor ca să scoți cartea de pe raft. Cărțile stau doar pe telefonul tău; pagina la care ai rămas se ține minte.</p>
     </div>
+    <div class="subpg" data-of="raft" data-subpg="istoric"><div id="rh"></div></div>
     <div class="subpg" data-of="raft" data-subpg="notite" hidden><div id="notes-root"></div></div>
   </section>
   <section id="v-saved" hidden>
@@ -2711,6 +2730,7 @@ async function renderShelf(){
   try{BOOKS=(await bk.all()).sort((a,b)=>(b.last||b.add)-(a.last||a.add))}catch(e){BOOKS=[]}
   try{if(BOOKS.length&&!addingN){const fk=new Set(await bk.fileKeys()),orph=BOOKS.filter(b=>!fk.has(b.id));
     if(orph.length){for(const b of orph){bkGone.add(b.id);await bk.del(b.id)}BOOKS=BOOKS.filter(b=>fk.has(b.id))}}}catch(e){}
+  if(window.ReadHist&&!S.rdhSeed){ReadHist.seed(BOOKS);S.rdhSeed=1;save()}
   $("bk-count").textContent=BOOKS.length?BOOKS.length+(BOOKS.length===1?" carte":" cărți"):"";
   const cur=BOOKS.find(b=>b.pg>1);
   $("bk-now").innerHTML=cur?(()=>{const pr=Math.round(cur.pg/cur.n*100);
@@ -2784,7 +2804,7 @@ async function openBook(id){
     RD.crop=b.crop||await findCrop(doc);            // marginile albe ale cărții, tăiate automat
     if(!b.crop){b.crop=RD.crop}
     RD.ratio=v.height*RD.crop.h/(v.width*RD.crop.w);
-    b.last=Date.now();bk.put(b).catch(()=>{});
+    b.last=Date.now();window.ReadHist&&ReadHist.track(b,0,b.pg||1);bk.put(b).catch(()=>{});
     $("rd-mode").setAttribute("aria-pressed",RD.mode==="text");$("reader").classList.toggle("textmode",RD.mode==="text");
     $("rd-bm").classList.toggle("on",!!b.mark);bmHide();
     // cartea se deschide mereu unde ai rămas (locul se salvează singur); semnul de carte rămâne pe butonul 🔖
@@ -2802,6 +2822,7 @@ async function openBook(id){
 // ștergere sigură: nimic nu o mai poate salva la loc după aceea
 async function removeBook(id){
   bkGone.add(id);clearTimeout(ocrSaveT);
+  {const ob=BOOKS.find(x=>x.id===id);if(ob&&window.ReadHist)ReadHist.removed(ob)}   // istoricul rămâne
   try{await bk.del(id);BOOKS=BOOKS.filter(x=>x.id!==id);toast("Carte ștearsă")}catch(e){toast("Nu am putut șterge cartea")}
   renderShelf();
 }
@@ -3045,7 +3066,7 @@ function updPage(){
   RD.cur=n;clearTimeout(RD.saveT);RD.saveT=setTimeout(saveProgress,700);
   $("rd-pg").textContent=`${n} / ${RD.doc.numPages}`;
 }
-function saveProgress(){if(!RD)return;const a=rdSafeAnchor();if(a){RD.b.pos={...a,t:Date.now(),auto:1};RD.b.pg=a.n}else RD.b.pg=RD.cur;RD.b.last=Date.now();bk.put(RD.b).catch(()=>{})}
+function saveProgress(){if(!RD)return;const a=rdSafeAnchor();if(a){RD.b.pos={...a,t:Date.now(),auto:1};RD.b.pg=a.n}else RD.b.pg=RD.cur;window.ReadHist&&ReadHist.track(RD.b,0,RD.b.pg);RD.b.last=Date.now();bk.put(RD.b).catch(()=>{})}
 // locul citit e ținut minte continuu, dar numai cât ecranul are aceeași lățime:
 // la rotire textul se reașază și poziția veche de scroll ar arăta altă pagină (de ex. 20 → 40)
 function rdTrack(){if(!RD||!RD.pages)return;const w=$("rd-pages").clientWidth;if(RD.aw==null)RD.aw=w;if(w!==RD.aw||RD.rot)return;
@@ -3162,7 +3183,7 @@ document.addEventListener("selectionchange",()=>{
 // timpul de citit se adună pe zi; la 10 minute se bifează „Citit”
 function readTick(){
   if(!RD)return;const now=Date.now(),m=(now-RD.t0)/6e4;
-  if(!document.hidden&&m<3){const k=dk();S.rd[k]=(S.rd[k]||0)+m;save();if(S.rd[k]>=10)autoDone("read")}
+  if(!document.hidden&&m<3){const k=dk();S.rd[k]=(S.rd[k]||0)+m;save();if(S.rd[k]>=10)autoDone("read");window.ReadHist&&ReadHist.track(RD.b,m*60,RD.cur,1)}
   RD.t0=now;
 }
 setInterval(readTick,30000);
@@ -3547,6 +3568,7 @@ if("serviceWorker" in navigator){
 <script src="gemini.js"></script>
 <script src="rofix.js"></script>
 <script src="bookfind.js"></script>
+<script src="readhist.js"></script>
 <script src="news.js"></script>
 <script src="sage.js"></script>
 <script src="grow.js"></script>

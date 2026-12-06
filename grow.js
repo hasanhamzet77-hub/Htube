@@ -90,6 +90,7 @@ function setSub(key,name,user){
   if(user)window.scrollTo({top:0,behavior:"instant"in window?"instant":"auto"});
   if(key==="azi")renderAziSub(name);
   if(key==="raft"&&name==="notite")renderNotes();
+  if(key==="raft"&&name==="istoric")window.ReadHist&&ReadHist.render();
 }
 function moveInd(nav){
   requestAnimationFrame(()=>{const b=nav.querySelector('[aria-pressed="true"]'),i=nav.querySelector(".snind");if(!b||!i||!b.offsetWidth)return;
