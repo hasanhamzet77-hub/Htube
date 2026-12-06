@@ -24,30 +24,40 @@ async function listModels(k){
     .map(m=>m.name.replace(/^models\//,"")).filter(id=>/^gemini-/.test(id)&&/flash/.test(id)&&!/image|tts|audio|live|thinking|embedding|vision|customtools|computer/.test(id))
     .sort((a,b)=>rank(b)-rank(a));
 }
-async function order(){
+async function order(fast){
   if(!models||!models.length){
     try{models=await listModels(key());localStorage.setItem("imp-gemini-models",JSON.stringify(models))}catch(err){if(err.status===400||err.status===403)throw err;models=null}
   }
   const L=models&&models.length?models:PREF;
-  return [...L.filter(m=>!/lite/.test(m)).slice(0,2),...L.filter(m=>/lite/.test(m)).slice(0,2)].filter((m,i,a)=>a.indexOf(m)===i);
+  const big=L.filter(m=>!/lite/.test(m)).slice(0,2),lite=L.filter(m=>/lite/.test(m)).slice(0,2);
+  return (fast?[...lite,...big]:[...big,...lite]).filter((m,i,a)=>a.indexOf(m)===i);
 }
 function errOf(status,msg){
+  if(/ACCESS_TOKEN_TYPE_UNSUPPORTED|OAuth 2 access token/i.test(msg)||status===401)return new Error("Google nu acceptă încă cheia asta (401). Cheile noi au uneori nevoie de câteva minute ca să se activeze. Dacă nu merge nici peste 10 minute, fă una nouă pe aistudio.google.com/apikey, la „Create API key” → „Create API key in new project”.");
   return new Error(status===400&&/api key|API_KEY/i.test(msg)||status===403?"Cheia Gemini nu e validă. Verific-o sau fă alta pe aistudio.google.com/apikey."
     :status===429?"Ai atins limita gratuită pentru moment. Încearcă peste un minut (sau mâine, dacă ai folosit-o mult azi)."
     :status>=500?"Serverul Google e ocupat. Încearcă din nou în câteva clipe."
     :"Eroare de la Gemini"+(msg?": "+String(msg).slice(0,160):" ("+status+")"));
 }
 // msgs: [{role:"user"|"assistant", content:"..."}]
-async function chat({system,msgs,onText,max,signal,temp}){
+// cât „gândește” modelul înainte să scrie: puțin = răspuns rapid
+function think(m,deep){
+  const v=parseFloat((/gemini-(\d+(?:\.\d+)?)/.exec(m)||[])[1]||0);
+  if(v>=3)return {thinkingLevel:/lite/.test(m)||(v<3.7)?(deep?"low":"minimal"):(deep?"medium":"low")};
+  if(v>=2.5)return /lite/.test(m)?null:{thinkingBudget:deep?1024:0};
+  return null;
+}
+async function chat({system,msgs,onText,max,signal,temp,fast,deep}){
   if(!has())throw new Error("Lipsește cheia Gemini.");
   const contents=msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:String(m.content||"")}]}));
   const body={contents,generationConfig:{maxOutputTokens:max||1500,temperature:temp??.6}};
   if(system)body.systemInstruction={parts:[{text:system}]};
   let last;
-  for(const m of await order()){
-    let res;
-    try{res=await fetch(BASE+`models/${m}:streamGenerateContent?alt=sse`,{method:"POST",signal,headers:{"content-type":"application/json","x-goog-api-key":key()},body:JSON.stringify(body)})}
-    catch(err){if(err.name==="AbortError")throw err;throw new Error(navigator.onLine===false?"Nu ai internet acum.":"Nu am putut ajunge la Google. Verifică internetul.")}
+  for(const m of await order(fast)){
+    let res;const go=b=>fetch(BASE+`models/${m}:streamGenerateContent?alt=sse`,{method:"POST",signal,headers:{"content-type":"application/json","x-goog-api-key":key()},body:JSON.stringify(b)});
+    const tc=think(m,deep),b1=tc?{...body,generationConfig:{...body.generationConfig,thinkingConfig:tc}}:body;
+    try{res=await go(b1);if(!res.ok&&res.status===400&&tc){const t=await res.clone().text();if(/think/i.test(t))res=await go(body)}}
+    catch(err){if(err.name==="AbortError")throw err;throw await diagnose(err)}
     if(!res.ok){
       let msg="";try{const j=await res.json();msg=(j.error&&j.error.message)||""}catch(_){}
       last=errOf(res.status,msg);
@@ -72,6 +82,21 @@ async function chat({system,msgs,onText,max,signal,temp}){
     return full;
   }
   throw last||new Error("Niciun model Gemini disponibil acum.");
+}
+// când Safari nu primește niciun răspuns, aflăm de ce: fără internet, sau Google răspunde dar blochează cererea din aplicație
+async function diagnose(err){
+  if(navigator.onLine===false)return new Error("Nu ai internet acum.");
+  const raw=String(err&&err.message||err||"");
+  try{
+    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),10000);
+    const r=await fetch(BASE+"models?pageSize=1&key="+encodeURIComponent(key()),{signal:ctl.signal});clearTimeout(tm);
+    let msg="";try{const j=await r.json();msg=(j.error&&(j.error.message+" "+((j.error.details||[]).map(d=>d.reason||"").join(" "))))||""}catch(_){}
+    if(r.ok)return new Error("Cheia merge, dar Safari a blocat cererea completă. Mai încearcă o dată; dacă se repetă, spune-mi mesajul acesta: „"+raw+"”.");
+    if(/^AQ\./.test(key())&&(r.status===401||r.status===403))return new Error("Telefonul ajunge la Google, dar cererea din aplicație a fost respinsă fără explicație. De obicei cheia nouă nu e încă activă: așteaptă 5–10 minute și apasă din nou. Dacă tot nu merge, fă o cheie nouă pe aistudio.google.com/apikey („Create API key in new project”). (detaliu: "+raw+" / "+r.status+")");
+    const e2=errOf(r.status,msg);e2.message+=" (detaliu: "+r.status+(msg?" "+msg.trim().slice(0,120):"")+")";return e2;
+  }catch(_){
+    return new Error("Telefonul nu ajunge la serverul Google ("+(raw||"fără răspuns")+"). Verifică internetul; dacă ai un blocker de reclame sau VPN, oprește-l și încearcă din nou.");
+  }
 }
 async function save(v){
   v=String(v||"").replace(/[\s"'“”‘’]/g,"");
@@ -103,5 +128,9 @@ function wire(root,done){
     try{const w=await save(inp.value);toast(w||"Cheia Gemini e salvată ✓");done&&done()}
     catch(err){say(err.message||"Cheia nu merge.");b.disabled=false;b.textContent="Salvează"}});
 }
-window.Gemini={has,chat,save,remove,form,wire,tail:()=>key().slice(-4)};
+async function test(){
+  try{const t=await chat({msgs:[{role:"user",content:"Răspunde doar cu: OK"}],max:20,fast:true});return {ok:true,msg:"Merge ✓ Gemini a răspuns: "+(t||"").trim().slice(0,40)}}
+  catch(err){return {ok:false,msg:err.message||String(err)}}
+}
+window.Gemini={has,chat,save,remove,form,wire,test,tail:()=>key().slice(-4)};
 })();

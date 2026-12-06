@@ -1075,7 +1075,7 @@ nav.dark .tab[aria-selected="true"]{color:#fff}
 .toast{z-index:300!important}
 .bf-aic{padding:14px 16px;border-radius:20px;background:var(--card);border:1px solid var(--line);margin-bottom:16px;animation:rise .3s var(--ease) both}
 .bf-aih{display:flex;align-items:center;gap:8px;margin-bottom:8px}.bf-aih b{flex:1;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.bf-aih button{font-size:13px;font-weight:600;color:var(--accent)}
+.bf-aih button{font-size:13px;font-weight:600;color:var(--accent);margin-left:10px}
 .bf-orb{width:14px;height:14px;border-radius:50%;background:var(--grad);box-shadow:0 0 10px var(--accent)}
 .bf-ans{font-size:15.5px;line-height:1.6;color:var(--ink)}.bf-ans p{margin:0 0 .7em}.bf-ans ul{margin:.3em 0 .7em;padding-left:1.2em}.bf-ans small{color:var(--muted)}
 .bf-pg{display:inline-block;padding:1px 8px;margin:0 1px;border-radius:9px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-size:12.5px;font-weight:700;vertical-align:1px}
@@ -2791,6 +2791,7 @@ async function openBook(id){
     RD.want=b.pos?{...b.pos,resume:1}:b.mark?{m:b.mark.m,n:b.mark.n,p:b.mark.p,f:b.mark.f,fromMark:1}:null;
     if(RD.want)RD.cur=RD.want.n;
     layoutReader(RD.cur);
+    {const R0=RD;setTimeout(()=>{if(RD===R0&&window.BookFind)BookFind.warm()},2500)}   // textul cărții pentru lupă, pregătit în fundal
     clearInterval(rdTimerInt);rdTimerInt=setInterval(rdTimerTick,1000);rdTimerTick();
   }catch(e){
     closeReader();

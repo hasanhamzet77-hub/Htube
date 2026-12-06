@@ -11,7 +11,11 @@ const isL=c=>!!c&&/[\p{L}\p{N}]/u.test(c);
 // caută doar la începutul cuvintelor („țin” nu se potrivește în „aparține”)
 const at0=(f,w,from)=>{let k=from||0;while((k=f.indexOf(w,k))>=0){if(!isL(f[k-1]))return k;k++}return -1};
 const stem=w=>w.length<=4?w:w.slice(0,Math.max(4,w.length-2));
-const IDX=new Map();          // cartea → textul ei pe pagini (se păstrează cât e deschisă aplicația)
+const IDX=new Map();
+const db=()=>new Promise((res,rej)=>{const r=indexedDB.open("imp-booktext",1);r.onupgradeneeded=()=>r.result.createObjectStore("t",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function cacheGet(id){try{const d=await db();return await new Promise(r=>{const q=d.transaction("t").objectStore("t").get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(_){return null}}
+async function cachePut(o){try{const d=await db();d.transaction("t","readwrite").objectStore("t").put(o)}catch(_){}}
+const fixSig=b=>JSON.stringify(b.fix||null)+"|"+(b.ocrv||0)+"|"+Object.keys(b.ocr||{}).length;          // cartea → textul ei pe pagini (se păstrează cât e deschisă aplicația)
 let panel=null,busy=false,ctrl=null;
 
 // ── textul cărții, pagină cu pagină (aceleași paragrafe ca în modul text) ──
@@ -22,6 +26,9 @@ async function index(onProg){
   if(I.p)return I.p;
   I.p=(async()=>{
     const N=R.doc.numPages;
+    const C=await cacheGet(id);
+    if(C&&C.sig===fixSig(R.b)&&C.pages&&C.pages.length===N){
+      I.pages=C.pages.map((paras,k)=>({n:k+1,paras,f:paras.map(fold)}));I.done=true;I.p=null;I.scan=I.pages.filter(p=>!p.paras.length).length;return I}
     for(let n=1;n<=N;n++){
       if(RD!==R)throw new Error("închis");
       if(I.pages[n-1])continue;
@@ -34,6 +41,7 @@ async function index(onProg){
     }
     I.done=true;I.p=null;
     I.scan=I.pages.filter(p=>!p.paras.length).length;
+    cachePut({id,sig:fixSig(R.b),pages:I.pages.map(p=>p.paras)});
     return I;
   })().catch(err=>{I.p=null;throw err});
   return I.p;
@@ -71,9 +79,10 @@ function snippet(I,h,q){
 }
 
 // ── fragmentele trimise la Gemini: toată cartea dacă e scurtă, altfel paginile potrivite + pagina unde ești ──
-function context(I,q){
+function context(I,q,deep){
   const full=I.pages.reduce((a,p)=>a+p.paras.join("\n").length,0),cur=RD.cur||1;
   const txt=p=>`[Pagina ${p.n}]\n${p.paras.join("\n")}`;
+  if(!deep)return quick(I,q,cur,txt);
   if(full<=160000)return {text:I.pages.filter(p=>p.paras.length).map(txt).join("\n\n"),all:true};
   const W=[...new Set(words(q).map(stem))],N=I.pages.length;
   const df=W.map(w=>I.pages.filter(p=>p.f.some(f=>f.includes(w))).length);
@@ -88,9 +97,20 @@ function context(I,q){
   sel.sort((a,b)=>a-b);
   return {text:sel.map(n=>{const t=txt(I.pages[n-1]);return t.length>6000?t.slice(0,6000)+"…":t}).join("\n\n"),all:false};
 }
+// rapid: pagina unde ești + cele mai potrivite câteva pagini (~16.000 de semne)
+function quick(I,q,cur,txt){
+  const W=[...new Set(words(q).map(stem))],N=I.pages.length;
+  const df=W.map(w=>I.pages.filter(p=>p.f.some(f=>at0(f,w)>=0)).length);
+  const sc=I.pages.map(p=>{let s=0;const all=p.f.join(" ");W.forEach((w,k)=>{let c=0,i=0;while((i=at0(all,w,i))>=0&&c<12){c++;i+=w.length}if(c)s+=(1+Math.log(c))*Math.log(1+N/(df[k]||1))});return s});
+  const order=[cur,...I.pages.map((p,i)=>[i+1,sc[i]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]),cur-1,cur+1];
+  let budget=16000;const sel=[];
+  for(const n of order){if(n<1||n>N||sel.includes(n))continue;const p=I.pages[n-1];if(!p.paras.length)continue;const t=txt(p).slice(0,3500);if(budget-t.length<0)break;budget-=t.length;sel.push(n)}
+  sel.sort((a,b)=>a-b);
+  return {text:sel.map(n=>txt(I.pages[n-1]).slice(0,3500)).join("\n\n"),all:false};
+}
 function system(all){
   return `Ești asistentul de lectură din aplicația IMPERIUM. Cititorul are deschisă cartea „${RD.b.t}” și e acum la pagina ${RD.cur||1} din ${RD.doc.numPages}.
-Răspunde în limba română, firesc și clar, scurt (de obicei 3–8 propoziții sau o listă scurtă), ca un prieten care a citit cartea.
+Răspunde în limba română, firesc și clar, ca un prieten care a citit cartea. ${RD.bf&&RD.bf.deep?"Poți da un răspuns mai complet (până la 10–12 propoziții sau o listă).":"Fii scurt și direct: 1–4 propoziții, începe direct cu răspunsul."}
 Sprijină-te pe ${all?"textul cărții":"fragmentele din carte"} primite. Când folosești o idee din carte, pune pagina între paranteze drepte, exact așa: [p. 12].
 Când el spune „pagina asta”, „aici” sau „ce am citit”, se referă la pagina ${RD.cur||1}.
 Dacă răspunsul nu se află în ${all?"carte":"fragmente"}, spune asta într-o propoziție; apoi, dacă ajută, răspunde din cunoștințe generale și marchează clar acea parte cu „(din afara cărții)”.
@@ -118,8 +138,10 @@ function ensure(){
     const s=ev.target.closest("[data-sug]");if(s){q.value=s.dataset.sug;$b("bf-clr").hidden=false;ask(s.dataset.sug);return}
     if(ev.target.closest("#bf-more")){const st=RD.bf;st.show+=30;drawFinds();return}
     if(ev.target.closest("#bf-stop")){ctrl&&ctrl.abort();return}
+    if(ev.target.closest("#bf-deep")){const L=RD.bf.last;if(L){RD.bf.hist.splice(-2,2);ask(L.q,true)}return}
     if(ev.target.closest("#bf-new")){RD.bf.hist=[];RD.bf.last=null;q.value="";$b("bf-clr").hidden=true;home();q.focus();return}
     if(ev.target.closest("#bf-fix")){fixSheet();return}
+    if(ev.target.closest("#bf-test")){const o=$b("bf-tres");o.hidden=false;o.textContent="Testez…";Gemini.test().then(r=>{o.textContent=r.msg;o.style.color=r.ok?"":"#e5484d"});return}
     if(ev.target.closest("#bf-keydel")){if(confirm("Ștergi cheia Gemini de pe telefon?")){Gemini.remove();home()}return}
   });
   return panel;
@@ -140,12 +162,13 @@ function home(){
     <div class="bf-sugs">${(ai?["Despre ce e cartea asta?","Explică-mi pe scurt pagina asta","Care sunt ideile principale până aici?","Ce sfaturi practice dă cartea?"]:[]).map(s=>`<button data-sug="${e(s)}">${e(s)}</button>`).join("")}</div>
     <p class="bf-hint">${ai?"Întreabă orice despre carte și primești răspunsul cu paginile de unde vine. Sau scrie un cuvânt ca să găsești toate locurile unde apare.":"Scrie un cuvânt sau o expresie și îți arăt toate locurile din carte unde apare. Atingi un rezultat și te duc acolo."}</p>
     <button class="bf-fix" id="bf-fix"><b>ă ș ț</b><span>Literele românești nu apar bine în carte? Repară-le</span></button>
-    ${ai?`<p class="bf-fine">Răspunsurile vin de la Gemini (Google, gratuit) · cheia …${e(Gemini.tail())} <button id="bf-keydel">șterge</button></p>`:`<div class="bf-card"><b>Vrei și răspunsuri, ca de la Google?</b>${window.Gemini?Gemini.form("<p>Cu o cheie gratuită Gemini poți întreba orice despre carte („ce vrea să spună aici?”, „rezumă capitolul”) și primești răspunsul cu paginile din carte.</p>"):""}</div>`}</div>`;
+    ${ai?`<p class="bf-fine">Răspunsurile vin de la Gemini (Google, gratuit) · cheia …${e(Gemini.tail())} <button id="bf-test">testează</button> · <button id="bf-keydel">șterge</button></p><p class="bf-fine" id="bf-tres" hidden></p>`:`<div class="bf-card"><b>Vrei și răspunsuri, ca de la Google?</b>${window.Gemini?Gemini.form("<p>Cu o cheie gratuită Gemini poți întreba orice despre carte („ce vrea să spună aici?”, „rezumă capitolul”) și primești răspunsul cu paginile din carte.</p>"):""}</div>`}</div>`;
   if(!ai&&window.Gemini)Gemini.wire(B,()=>home());
 }
-async function ask(q){
+async function ask(q,deep){
   const st=RD.bf,R=RD,B=$b("bf-body"),ai=window.Gemini&&Gemini.has();
-  st.last={q,ans:"",err:"",finds:null,loading:true,ai};st.show=30;render();
+  st.deep=!!deep;
+  st.last={q,ans:"",err:"",finds:null,loading:true,ai,deep:!!deep};st.show=30;render();
   let I;
   try{I=await index((n,N)=>{const p=$b("bf-prog");if(p)p.textContent=`Citesc cartea… ${n}/${N}`})}
   catch(err){if(RD!==R)return;st.last.loading=false;st.last.err="Nu am putut citi textul cărții.";render();return}
@@ -153,13 +176,13 @@ async function ask(q){
   st.last.finds=find(I,q);st.last.loading=false;st.last.scan=I.scan;
   if(!ai){render();return}
   st.last.thinking=true;render();
-  const c=context(I,q),L=st.last;
+  const c=context(I,q,deep),L=st.last;
   const hist=st.hist.slice(-6);
   const msgs=[...hist,{role:"user",content:`<carte titlu="${RD.b.t}">\n${c.text}\n</carte>\n\nÎntrebarea mea: ${q}`}];
   busy=true;ctrl=new AbortController();
   let raf=0;
   try{
-    const txt=await Gemini.chat({system:system(c.all),msgs,signal:ctrl.signal,max:1400,temp:.4,onText:full=>{L.ans=full;if(raf)return;raf=requestAnimationFrame(()=>{raf=0;paintAns()})}});
+    const txt=await Gemini.chat({system:system(c.all),msgs,signal:ctrl.signal,max:deep?1400:450,temp:.4,fast:!deep,deep:!!deep,onText:full=>{L.ans=full;if(raf)return;raf=requestAnimationFrame(()=>{raf=0;paintAns()})}});
     L.ans=(txt||L.ans||"").trim();
     st.hist.push({role:"user",content:q},{role:"assistant",content:L.ans});
   }catch(err){if(err.name!=="AbortError")L.err=err.message||"Ceva n-a mers."}
@@ -170,7 +193,7 @@ function render(){
   const L=RD.bf.last,B=$b("bf-body");if(!L||!B)return;
   let h="";
   if(L.ai){
-    h+=`<div class="bf-aic"><div class="bf-aih"><span class="bf-orb"></span><b>Răspuns</b>${L.thinking?`<button id="bf-stop">Oprește</button>`:RD.bf.hist.length?`<button id="bf-new">Întrebare nouă</button>`:""}</div>`;
+    h+=`<div class="bf-aic"><div class="bf-aih"><span class="bf-orb"></span><b>Răspuns</b>${L.thinking?`<button id="bf-stop">Oprește</button>`:`${!L.deep&&L.ans&&!L.err?`<button id="bf-deep">Mai detaliat</button>`:""}${RD.bf.hist.length?`<button id="bf-new">Nouă</button>`:""}`}</div>`;
     if(L.err)h+=`<p class="bf-err">${e(L.err)}</p>`;
     else if(L.ans)h+=`<div class="bf-ans sg-b" id="bf-ans">${md(L.ans)}${L.thinking?`<span class="sg-cur"></span>`:""}</div>`;
     else h+=`<div class="bf-ans" id="bf-ans"><span class="sg-dots"><i></i><i></i><i></i></span> <small id="bf-prog">${L.loading?"Citesc cartea…":"Mă gândesc…"}</small></div>`;
@@ -237,5 +260,6 @@ function check(paras){
   b.querySelector(".x").onclick=()=>{kill();RD.b.fixAsk=1;bk.put(RD.b).catch(()=>{})};
   setTimeout(kill,12000);
 }
-window.BookFind={open,close,check,fixSheet};
+function warm(){if(RD&&window.Gemini)index().catch(()=>{})}
+window.BookFind={open,close,check,fixSheet,warm};
 })();
