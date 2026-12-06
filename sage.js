@@ -8,7 +8,9 @@ const $s=id=>document.getElementById(id);
 const e=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 const st=()=>{S.sage=S.sage||{msgs:[],model:MODELS[1][0],ctx:true};if(!MODELS.some(m=>m[0]===S.sage.model))S.sage.model=MODELS[1][0];return S.sage};
 const key=()=>{try{return localStorage.getItem(KEY)||""}catch(_){return ""}};
-const hasKey=()=>key().length>20;
+const antKey=()=>key().length>20;
+const gem=()=>!antKey()&&!!(window.Gemini&&Gemini.has());   // fără cheie Anthropic, folosim cheia gratuită Gemini
+const hasKey=()=>antKey()||gem();
 let busy=false,ctrl=null,page=null;
 
 // markdown minim → HTML sigur (îngroșat, cursiv, liste, paragrafe)
@@ -68,7 +70,7 @@ ${context()}`;
 }
 
 async function call(body,onText){
-  const k=key();if(!hasKey())throw new Error("Lipsește cheia AI. Adaug-o din ⚙.");
+  const k=key();if(!antKey())throw new Error("Lipsește cheia AI. Adaug-o din ⚙.");
   ctrl=new AbortController();
   let res;
   try{res=await fetch(API,{method:"POST",signal:ctrl.signal,headers:{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify(body)})}
@@ -100,6 +102,7 @@ async function call(body,onText){
 }
 // dacă modelul ales nu există pentru cheia asta, încercăm automat următorul și îl ținem minte
 async function withModel(make,onText){
+  if(gem()){const b=make("");ctrl=new AbortController();return Gemini.chat({system:b.system,msgs:b.messages,onText:b.stream?onText:null,max:Math.max(b.max_tokens||600,800),signal:ctrl.signal,temp:.7})}
   const N=st(),order=[N.model,...MODELS.map(m=>m[0]).filter(m=>m!==N.model)];let last;
   for(const m of order){
     try{const r=await call(make(m),onText);if(m!==N.model){N.model=m;save()}return r}
@@ -157,12 +160,14 @@ function draw(){
 }
 function onboard(){
   return `<div class="sg-on"><div class="sg-orb"><i></i></div><h3>Înțeleptul are nevoie de o cheie</h3>
-    <p>Ca să poată gândi, se conectează la Claude, modelul AI de la Anthropic, cu <b>cheia ta personală</b>. Se plătește la consum, separat de abonamentul Claude.</p>
+    ${window.Gemini?`<p><b>Varianta gratuită: Gemini (Google).</b> Durează un minut:</p>${Gemini.form("")}<details class="sg-alt"><summary>Sau cu Claude (Anthropic), plătit la consum</summary>`:""}
+    <p>Se conectează la Claude, modelul AI de la Anthropic, cu <b>cheia ta personală</b>. Se plătește la consum, separat de abonamentul Claude.</p>
     <ol><li>Intră pe <b>console.anthropic.com</b> și fă-ți cont.</li><li>La <b>Billing</b> încarcă un credit mic.</li><li>La <b>API Keys</b> apasă „Create Key” și copiaz-o.</li><li>Lipește cheia mai jos.</li></ol>
     <form id="sg-keyf" autocomplete="off"><input id="sg-key" type="password" placeholder="sk-ant-…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn" type="submit">Salvează cheia</button></form>
-    <p class="sg-fine">Cheia rămâne doar pe acest telefon. Nu ajunge în copia de siguranță și nici pe GitHub. Mesajele tale pleacă direct de pe telefon la Anthropic.</p></div>`;
+    <p class="sg-fine">Cheia rămâne doar pe acest telefon. Nu ajunge în copia de siguranță și nici pe GitHub. Mesajele tale pleacă direct de pe telefon la Anthropic.</p>${window.Gemini?"</details>":""}</div>`;
 }
 function wireKey(root){
+  if(window.Gemini)Gemini.wire(root,()=>draw());
   const f=root.querySelector("#sg-keyf");if(!f)return;
   f.addEventListener("submit",ev=>{ev.preventDefault();const v=root.querySelector("#sg-key").value.trim();
     if(!/^sk-ant-[\w-]{20,}$/.test(v)){toast("Cheia ar trebui să înceapă cu sk-ant-");return}
@@ -172,10 +177,10 @@ function wireKey(root){
 function settings(){
   const N=st(),m=document.createElement("div");m.className="gsheet sgset";
   m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>Înțeleptul</h3>
-    <div class="sg-sec"><small>Cum gândește</small><div class="sg-models">${MODELS.map(([id,n,d])=>`<button data-md="${id}" aria-pressed="${N.model===id}"><b>${n}</b><span>${d}</span></button>`).join("")}</div></div>
+    ${gem()?"":`<div class="sg-sec"><small>Cum gândește</small><div class="sg-models">${MODELS.map(([id,n,d])=>`<button data-md="${id}" aria-pressed="${N.model===id}"><b>${n}</b><span>${d}</span></button>`).join("")}</div></div>`}
     <label class="tog"><input type="checkbox" id="sg-ctx" ${N.ctx?"checked":""}> Îmi cunoaște planul zilei, cărțile, notițele și jurnalul de azi</label>
     <p class="note">Cu asta bifată, aceste lucruri se trimit împreună cu mesajul tău, ca răspunsul să fie pentru tine, nu general.</p>
-    <div class="sg-sec"><small>Cheia AI</small><p class="note">${hasKey()?"Salvată pe acest telefon: sk-ant-…"+e(key().slice(-4)):"Nu ai pus încă o cheie."}</p>
+    <div class="sg-sec"><small>Cheia AI</small><p class="note">${antKey()?"Claude (Anthropic), salvată pe acest telefon: sk-ant-…"+e(key().slice(-4)):gem()?"Gemini (Google, gratuit), salvată pe acest telefon: …"+e(Gemini.tail()):"Nu ai pus încă o cheie."}</p>
       <div class="hadd-b">${hasKey()?`<button class="btn ghost" id="sg-keydel">Șterge cheia</button>`:""}<button class="btn ghost" id="sg-clear">Șterge conversațiile</button></div></div>
     <button class="btn" id="sg-ok">Gata</button></div>`;
   document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
@@ -183,7 +188,7 @@ function settings(){
   m.addEventListener("click",ev=>{
     if(ev.target===m||ev.target.closest("#sg-ok")){shut();return}
     const b=ev.target.closest("[data-md]");if(b){N.model=b.dataset.md;save();m.querySelectorAll("[data-md]").forEach(x=>x.setAttribute("aria-pressed",x===b));return}
-    if(ev.target.closest("#sg-keydel")&&confirm("Ștergi cheia AI de pe acest telefon?")){try{localStorage.removeItem(KEY)}catch(_){}shut();draw();document.dispatchEvent(new Event("sage-key"));return}
+    if(ev.target.closest("#sg-keydel")&&confirm("Ștergi cheia AI de pe acest telefon?")){try{if(antKey())localStorage.removeItem(KEY);else if(window.Gemini)Gemini.remove()}catch(_){}shut();draw();document.dispatchEvent(new Event("sage-key"));return}
     if(ev.target.closest("#sg-clear")&&confirm("Ștergi toate conversațiile cu Înțeleptul?")){N.msgs=[];save();shut();draw()}
   });
   m.querySelector("#sg-ctx").addEventListener("change",ev=>{N.ctx=ev.target.checked;save()});
