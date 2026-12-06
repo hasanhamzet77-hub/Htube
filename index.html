@@ -3397,7 +3397,7 @@ function renderMoodStats(){
 $("ms-change").addEventListener("click",openMood);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(checkMood,600)});
 setInterval(()=>{if(!document.hidden)checkMood()},5*60*1000);
-// ── intro la deschidere: cu sunet, așteaptă o atingere (iPhone dă voie la sunet doar după atingere) ──
+// ── intro la deschidere: pornește singur, fără sunet (opțional: cu sunet, după o atingere) ──
 let introOn=!!$("intro");
 // cadrele din spatele intro-ului se încarcă imediat (cât aștepți atingerea)
 const WALL=Array.from({length:14},(_,i)=>`brand/wall/w${String(i).padStart(2,"0")}.jpg`),WALLOK=new Set();
@@ -3405,7 +3405,9 @@ if(introOn)WALL.forEach(u=>{const im=new Image();im.onload=()=>WALLOK.add(u);im.
 (()=>{
   const el=$("intro");if(!el)return;
   const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const gate=(S.music||{}).intro!==false;
+  // de acum intro-ul pornește singur și fără sunet; varianta cu sunet + atingere se poate porni din setările muzicii
+  S.music=S.music||{};if(!S.music.introV2){S.music.intro=false;S.music.introV2=1;save()}
+  const gate=S.music.intro===true;
   let flip=0,started=false;
   const done=()=>{if(!introOn)return;introOn=false;clearTimeout(flip);el.classList.add("out");setTimeout(()=>{el.remove();checkMood();window.Music&&Music.refresh()},520)};
   function begin(){
