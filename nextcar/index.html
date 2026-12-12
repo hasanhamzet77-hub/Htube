@@ -310,6 +310,34 @@ h3{font-size:20px;line-height:1.15;margin:2px 0 0;font-weight:800;letter-spacing
 .fab{bottom:calc(env(safe-area-inset-bottom,0px) + 104px)}
 .page{padding-block:8px 130px}
 #sheet{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}
+
+/* raport pe ani */
+.rp-pick{display:grid;gap:8px;margin-bottom:10px}.rp-pick>div{display:flex;align-items:center;gap:8px}.rp-pick small{width:78px;flex:none;color:var(--muted);font-size:12px;font-weight:600}
+.rp-ys{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.rp-ys::-webkit-scrollbar{display:none}
+.rp-ys button{flex:none;border:1px solid var(--line-2);background:var(--panel);color:var(--muted);font-weight:700;font-size:13px;padding:7px 13px;border-radius:999px}
+.rp-ys button.on{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
+.rp-pick>div:nth-child(2) .rp-ys button.on{background:var(--ice);border-color:var(--ice);color:#06121d}
+.rp-ytd{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:13px;font-weight:600;padding:10px 12px;border-radius:12px;margin-bottom:12px}
+.rp-ytd i{width:34px;height:20px;border-radius:99px;background:var(--line-2);position:relative;flex:none;transition:background .2s}.rp-ytd i::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
+.rp-ytd.on i{background:var(--good)}.rp-ytd.on i::after{transform:translateX(14px)}
+.rp-v{padding:13px 14px;border-radius:14px;margin-bottom:12px;display:grid;gap:4px;border:1px solid}.rp-v b{font-size:15px}.rp-v span{font-size:13px;color:var(--muted);line-height:1.45}
+.rp-v.up{background:var(--good-soft);border-color:rgba(63,209,140,.35)}.rp-v.down{background:rgba(255,99,99,.10);border-color:rgba(255,99,99,.3)}
+.rp-t{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.rp-r{display:grid;grid-template-columns:1fr 82px 74px 48px;align-items:center;gap:6px;padding:10px 12px;border-top:1px solid var(--line);font-size:13px}
+.rp-r:first-child{border-top:0}.rp-r span{color:var(--muted)}.rp-r b{text-align:right;font-variant-numeric:tabular-nums}.rp-r .rp-b{color:var(--muted);font-weight:600}
+.rp-r em{font-style:normal;text-align:right;font-size:12px;font-weight:700;color:var(--muted)}
+.rp-h{background:var(--panel-2)}.rp-h b{color:var(--amber)}.rp-h .rp-b{color:var(--ice)}
+.rp-qs{display:grid;gap:8px}.rp-q{padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);display:grid;gap:6px}
+.rp-qh{display:flex;justify-content:space-between;font-size:13px;font-weight:700}.rp-qh span{color:var(--fg)}
+.rp-bar{position:relative;height:24px;border-radius:7px;background:var(--panel-2);overflow:hidden}.rp-bar i{position:absolute;inset:0 auto 0 0;border-radius:7px;transition:width .5s}
+.rp-bar.a i{background:var(--amber-soft);border-right:3px solid var(--amber)}.rp-bar.b i{background:var(--ice-soft);border-right:3px solid var(--ice)}
+.rp-bar span{position:relative;font-size:12px;font-weight:600;line-height:24px;padding-left:9px}
+.rp-lg{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}.rp-lg i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-left:6px}.rp-lg i.a,.rp-mb i.a{background:var(--amber)}.rp-lg i.b,.rp-mb i.b{background:var(--ice)}
+.rp-ms{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+.rp-m{display:grid;grid-template-columns:38px 1fr 86px;align-items:center;gap:10px;width:100%;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);padding:8px 12px;text-align:left}
+.rp-m:first-child{border-top:0}.rp-ml{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:capitalize}
+.rp-mb{display:grid;gap:3px}.rp-mb i{display:block;height:7px;border-radius:4px;min-width:2px}.rp-mb i.b{opacity:.75}
+.rp-mv{display:grid;text-align:right;font-variant-numeric:tabular-nums}.rp-mv b{font-size:13px}.rp-mv small{font-size:11px;color:var(--ice)}
 </style>
 </head>
 <body>
@@ -599,7 +627,7 @@ function renderParc(){
   const cars=Object.values(S.cars),stock=cars.filter(c=>!c.sold).sort((a,b)=>a.buyDate<b.buyDate?-1:1),sold=cars.filter(c=>c.sold).sort((a,b)=>a.sellDate<b.sellDate?1:-1);
   const cap=sum(stock,myInv),prof=sum(sold,myProfit),avg=sold.length?Math.round(sum(sold,carDays)/sold.length):null;
   const H=histRatio(),val=sum(stock,c=>carValue(c,H).v*carShare(c)),pot=val-cap,nMk=stock.filter(c=>mkt(c)).length;
-  const list=UI.parcF==='stock'?stock:UI.parcF==='sold'?sold:UI.parcF==='months'?[]:[...stock,...sold];
+  const list=UI.parcF==='stock'?stock:UI.parcF==='sold'?sold:UI.parcF==='months'||UI.parcF==='raport'?[]:[...stock,...sold];
   const cards=list.map(c=>{const days=carDays(c),inv=carInvested(c);
     if(!c.sold){const pct=Math.min(100,days/90*100),col=days<30?'var(--good)':days<60?'var(--amber)':'var(--bad)';
       return `<button class="car" data-act="open-car" data-id="${c.id}"><div class="car-top"><div class="car-name">${esc(c.name)}</div><div class="car-inv">${eur(inv)}</div></div>
@@ -613,8 +641,8 @@ function renderParc(){
   $('#parc').innerHTML=`<div class="page-head"><div><div class="eyebrow">Stoc mașini</div><h2>Parc auto</h2></div></div>
   <div class="valcard"><div><span>Valoarea parcului (partea ta)</span><b>${eur(val)}</b><small>${stock.length?`${nMk} din ${stock.length} cu preț de piață · restul ${H?`după istoricul tău (+${Math.round((H.k-1)*100)}%)`:'la cost'}`:'Parcul e gol'}</small></div><div class="vc-r"><span>Profit potențial</span><b class="${pot>=0?'good-t':'bad-t'}">${seur(pot)}</b></div></div>
   <div class="stats"><div class="stat hl"><span>Capitalul tău în parc</span><b>${eur(cap)}</b></div><div class="stat"><span>Mașini în parc</span><b>${stock.length}</b></div><div class="stat"><span>Profitul tău realizat</span><b class="${prof>=0?'good-t':'bad-t'}">${seur(prof)}</b></div><div class="stat"><span>Medie vânzare</span><b>${avg===null?'—':zile(avg)}</b></div></div>
-  <div class="seg">${[['stock','În parc'],['sold','Vândute'],['all','Toate'],['months','Pe luni']].map(([k,l])=>`<button class="${UI.parcF===k?'on':''}" data-act="parc-f" data-f="${k}">${l}</button>`).join('')}</div>
-  ${UI.parcF==='months'?monthsList('parc'):list.length?`<div class="cards">${cards}</div>`:`<div class="empty"><b>${UI.parcF==='sold'?'Nicio mașină vândută încă':'Parcul e gol'}</b>Apasă + ca să adaugi o mașină cumpărată.</div>`}`;
+  <div class="seg">${[['stock','În parc'],['sold','Vândute'],['all','Toate'],['months','Luni'],['raport','Raport']].map(([k,l])=>`<button class="${UI.parcF===k?'on':''}" data-act="parc-f" data-f="${k}">${l}</button>`).join('')}</div>
+  ${UI.parcF==='raport'?reportView():UI.parcF==='months'?monthsList('parc'):list.length?`<div class="cards">${cards}</div>`:`<div class="empty"><b>${UI.parcF==='sold'?'Nicio mașină vândută încă':'Parcul e gol'}</b>Apasă + ca să adaugi o mașină cumpărată.</div>`}`;
 }
 
 function renderSvc(){
@@ -653,6 +681,76 @@ function carValue(c,H){
 }
 const howTxt=x=>x.how==='piata'?'după prețul de piață notat de tine'+(x.n?` (${esc(x.n)})`:'')+(x.age>30?` · notat acum ${zile(x.age)}, actualizează-l`:''):x.how==='istoric'?`după istoricul tău: vinzi în medie cu +${Math.round((x.k-1)*100)}% peste investiție (${x.n} mașini vândute). Notează prețul pieței pentru o estimare mai exactă.`:'la cost: notează prețul pieței (sau, după 3 vânzări, se calculează din istoricul tău)';
 
+/* ---------- raport pe ani: compară anii între ei, pe trimestre și pe luni ---------- */
+const QN=['T1 · ian–mar','T2 · apr–iun','T3 · iul–sep','T4 · oct–dec'];
+function repYears(){const Y=new Set([today().slice(0,4)]);
+  for(const c of Object.values(S.cars)){if(c.sold&&c.sellDate)Y.add(c.sellDate.slice(0,4));if(c.buyDate)Y.add(c.buyDate.slice(0,4))}
+  for(const j of Object.values(S.jobs))if(j.paid&&j.paidDate)Y.add(j.paidDate.slice(0,4));
+  for(const e of Object.values(S.expenses))if(!e.future&&e.date)Y.add(e.date.slice(0,4));
+  return [...Y].filter(y=>/^\d{4}$/.test(y)).sort()}
+const repYtdOn=()=>UI.repYtd===undefined?true:UI.repYtd;
+// cifrele unui an (opțional doar până la aceeași zi din an, ca să compari corect cu anul în curs)
+function yearStats(y,cut,from,to){
+  const ok=d=>{if(!d||String(d).slice(0,4)!==y)return false;const md=String(d).slice(5,10);if(cut&&md>cut)return false;if(from&&md<from)return false;if(to&&md>to)return false;return true};
+  const sold=Object.values(S.cars).filter(c=>c.sold&&ok(c.sellDate)),bought=Object.values(S.cars).filter(c=>ok(c.buyDate));
+  const jobs=Object.values(S.jobs).filter(j=>j.paid&&ok(j.paidDate)),ex=Object.values(S.expenses).filter(e=>!e.future&&ok(e.date));
+  const prof=sum(sold,myProfit),svc=sum(jobs,jobProfit),exp=sum(ex,e=>e.amount);
+  return {sold,n:sold.length,inc:sum(sold,c=>(+c.sellPrice||0)*carShare(c)),prof,avg:sold.length?prof/sold.length:0,days:sold.length?sum(sold,carDays)/sold.length:0,
+    nb:bought.length,spend:sum(bought,c=>(+c.buyPrice||0)*carShare(c)),nj:jobs.length,svc,exp,net:prof+svc-exp,loss:sold.filter(c=>myProfit(c)<0).length};
+}
+function reportView(){
+  const Y=repYears(),cur=today().slice(0,4);
+  if(!Object.values(S.cars).some(c=>c.sold))return `<div class="empty"><b>Nimic de comparat încă</b>Raportul apare când ai mașini vândute.</div>`;
+  let A=UI.repA&&Y.includes(UI.repA)?UI.repA:cur,B=UI.repB&&Y.includes(UI.repB)&&UI.repB!==A?UI.repB:(Y.filter(y=>y<A).pop()||Y.find(y=>y!==A)||A);
+  const live=A===cur||B===cur,ytd=live&&repYtdOn(),cut=ytd?today().slice(5,10):null;
+  const a=yearStats(A,cut),b=yearStats(B,cut);
+  const cutTxt=cut?`${+cut.slice(3)} ${MON[+cut.slice(0,2)-1].toLowerCase()}`:'';
+  const pct=(x,y)=>{if(!y)return x?'nou':'—';const v=Math.round((x-y)/Math.abs(y)*100);return (v>0?'+':'')+v+'%'};
+  const cls=(x,y,inv)=>x===y?'':((x>y)!==!!inv?'good-t':'bad-t');
+  const row=(l,x,y,f,inv,nopct)=>`<div class="rp-r"><span>${l}</span><b class="${cls(x,y,inv)}">${f(x)}</b><b class="rp-b">${f(y)}</b><em class="${cls(x,y,inv)}">${nopct?(x===y?'=':(x>y?'+':'')+f(x-y).replace(/^\+/,'')):pct(x,y)}</em></div>`;
+  const n0=x=>String(Math.round(x)),dz=x=>x?Math.round(x)+' zile':'—',E=x=>eur(Math.round(x)),SE=x=>seur(Math.round(x));
+  const better=a.net>b.net,dn=a.net-b.net;
+  const verdict=a.n+b.n===0?'':`<div class="rp-v ${better?'up':'down'}"><b>${better?'📈':'📉'} ${A} ${better?'merge mai bine':'merge mai slab'} decât ${B}${cut?` (până la ${cutTxt})`:''}</b><span>Rezultat net ${seur(Math.round(dn))} (${pct(a.net,b.net)}) · profit din mașini ${seur(Math.round(a.prof-b.prof))} · ${a.n>=b.n?'+':''}${a.n-b.n} mașini vândute${a.avg&&b.avg?` · profit mediu pe mașină ${seur(Math.round(a.avg-b.avg))}`:''}.</span></div>`;
+  const chips=w=>`<div class="rp-ys">${Y.map(y=>`<button class="${(w==='A'?A:B)===y?'on':''}" data-act="rep-y" data-w="${w}" data-y="${y}">${y}</button>`).join('')}</div>`;
+  // trimestre
+  const Q=[['01-01','03-31'],['04-01','06-30'],['07-01','09-30'],['10-01','12-31']].map(([f,t])=>[yearStats(A,cut,f,t),yearStats(B,cut,f,t)]);
+  const qmax=Math.max(1,...Q.flat().map(x=>Math.abs(x.prof)));
+  const qHtml=Q.map(([x,y],i)=>`<div class="rp-q"><div class="rp-qh"><span>${QN[i]}</span><b class="${cls(x.prof,y.prof)}">${pct(x.prof,y.prof)}</b></div>
+     <div class="rp-bar a"><i style="width:${Math.max(0,x.prof)/qmax*100}%"></i><span>${A} · ${seur(Math.round(x.prof))} · ${x.n} vândute</span></div>
+     <div class="rp-bar b"><i style="width:${Math.max(0,y.prof)/qmax*100}%"></i><span>${B} · ${seur(Math.round(y.prof))} · ${y.n} vândute</span></div></div>`).join('');
+  // luni
+  const M=[...Array(12)].map((_,i)=>{const mm=String(i+1).padStart(2,'0'),last=new Date(2001,i+1,0).getDate();return [yearStats(A,cut,mm+'-01',mm+'-'+last),yearStats(B,cut,mm+'-01',mm+'-'+last),mm]});
+  const mmax=Math.max(1,...M.flatMap(([x,y])=>[Math.abs(x.prof),Math.abs(y.prof)]));
+  const mHtml=M.map(([x,y,mm])=>`<button class="rp-m" data-act="rep-m" data-m="${A}-${mm}"><span class="rp-ml">${MON[+mm-1].slice(0,3)}</span>
+     <span class="rp-mb"><i class="a" style="width:${Math.max(0,x.prof)/mmax*100}%"></i><i class="b" style="width:${Math.max(0,y.prof)/mmax*100}%"></i></span>
+     <span class="rp-mv"><b class="${x.prof<0?'bad-t':''}">${x.n?seur(Math.round(x.prof)):'—'}</b><small>${y.n?seur(Math.round(y.prof)):'—'}</small></span></button>`).join('');
+  const top=(L,k)=>L.slice().sort((p,q)=>myProfit(q)-myProfit(p)).slice(0,k);
+  const best=top(a.sold,3),worst=a.sold.filter(c=>myProfit(c)<0).sort((p,q)=>myProfit(p)-myProfit(q)).slice(0,3);
+  const crow=c=>`<button class="line" data-act="open-car" data-id="${c.id}"><span class="l-main"><div>${esc(c.name)}</div><small>${fmtDay(c.sellDate)} · ${zile(carDays(c))} în parc</small></span><span class="l-amt ${myProfit(c)>=0?'plus':'minus'}">${seur(myProfit(c))}</span></button>`;
+  return `<div class="rp">
+    <div class="rp-pick"><div><small>Anul</small>${chips('A')}</div><div><small>comparat cu</small>${chips('B')}</div></div>
+    ${live?`<button class="rp-ytd ${ytd?'on':''}" data-act="rep-ytd"><i></i>${ytd?`Comparație corectă: ambii ani până la ${cutTxt}`:'Anii întregi (anul în curs nu e terminat)'}</button>`:''}
+    ${verdict}
+    <div class="rp-t"><div class="rp-r rp-h"><span></span><b>${A}</b><b class="rp-b">${B}</b><em>dif.</em></div>
+      ${row('Mașini vândute',a.n,b.n,n0,false,true)}
+      ${row('Încasat din vânzări',a.inc,b.inc,E)}
+      ${row('Profit din mașini',a.prof,b.prof,SE)}
+      ${row('Profit mediu / mașină',a.avg,b.avg,SE)}
+      ${row('Zile până la vânzare',a.days,b.days,dz,true,true)}
+      ${row('Mașini cumpărate',a.nb,b.nb,n0,false,true)}
+      ${row('Plătit pe mașini cumpărate',a.spend,b.spend,E,true)}
+      ${a.nj||b.nj?row('Profit din service',a.svc,b.svc,SE):''}
+      ${a.exp||b.exp?row('Cheltuieli generale',a.exp,b.exp,E,true):''}
+      ${row('<b>Rezultat net</b>',a.net,b.net,SE)}
+    </div>
+    <p class="hint">Partea ta din mașinile la 50%. Rezultat net = profit din mașini${a.nj||b.nj?' + service':''}${a.exp||b.exp?' − cheltuieli generale':''}.</p>
+    <div class="sec mt"><span>Pe trimestre · profit din mașini</span></div><div class="rp-qs">${qHtml}</div>
+    <div class="sec mt"><span>Pe luni · profit</span><b class="rp-lg"><i class="a"></i>${A} <i class="b"></i>${B}</b></div><div class="rp-ms">${mHtml}</div>
+    <p class="hint">Atinge o lună ca să vezi mașinile vândute atunci (${A}).</p>
+    ${best.length?`<div class="sec mt"><span>Cele mai bune vânzări ${A}</span></div><div class="list">${best.map(crow).join('')}</div>`:''}
+    ${worst.length?`<div class="sec mt"><span>Cu pierdere ${A} · ${a.loss}</span></div><div class="list">${worst.map(crow).join('')}</div>`:''}
+  </div>`;
+}
 /* ---------- pe luni: ce ai generat în fiecare lună ---------- */
 const mOf=d=>d?String(d).slice(0,7):'';
 const mName=m=>{const [y,mm]=m.split('-').map(Number);return `${MON[mm-1]} ${y}`};
@@ -1099,6 +1197,9 @@ document.addEventListener('click',e=>{
     case 'open-car':openCar(id);break;
     case 'open-job':openJob(id);break;
     case 'parc-f':UI.parcF=el.dataset.f;render();break;
+    case 'rep-y':UI['rep'+el.dataset.w]=el.dataset.y;render();break;
+    case 'rep-ytd':UI.repYtd=!repYtdOn();render();break;
+    case 'rep-m':openMonth('parc',el.dataset.m);break;
     case 'svc-f':UI.svcF=el.dataset.f;render();break;
     case 'bani-v':UI.baniV=el.dataset.f;render();break;
     case 'month':openMonth(el.dataset.k,el.dataset.m);break;
