@@ -1081,10 +1081,15 @@ nav.dark .tab[aria-selected="true"]{color:#fff}
 .dt-doc span:last-child{display:grid;min-width:0}.dt-doc b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dt-doc small{font-size:12px;color:var(--muted)}
 .dt-dx{width:34px;height:34px;color:var(--muted)}
 .dt-up{display:block;text-align:center;width:100%}
-.dt-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.dt-col{padding:12px;border-radius:16px;background:var(--soft,rgba(127,127,127,.08));display:grid;gap:8px;align-content:start}.dt-col>b{font-size:14px}
-.dt-col.ok{background:rgba(48,164,108,.1)}.dt-col.no{background:rgba(229,72,77,.09)}
-.dt-chips{display:flex;flex-wrap:wrap;gap:5px}.dt-chips button{padding:5px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12.5px;color:var(--ink)}.dt-chips i{font-style:normal;color:var(--muted);font-size:10px;margin-left:2px}
+.dt-grp{border-radius:16px;padding:4px 12px 10px;margin-top:8px;background:var(--soft,rgba(127,127,127,.08))}
+.dt-grp summary{display:flex;align-items:center;gap:8px;padding:9px 0;list-style:none;cursor:pointer}.dt-grp summary::-webkit-details-marker{display:none}
+.dt-grp summary b{flex:1;font-size:14.5px}.dt-grp summary span{font-size:12px;color:var(--muted);font-weight:700}
+.dt-grp .dt-chips{margin-bottom:8px}
+.dt-grp.ok{background:rgba(48,164,108,.1)}.dt-grp.lim{background:rgba(245,166,35,.12)}.dt-grp.no{background:rgba(229,72,77,.09)}
+.dt-phase{display:grid;gap:3px;margin-top:12px;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.dt-phase b{font-size:15px}.dt-phase span{font-size:13px;color:var(--muted)}.dt-phase small{font-size:12px;color:var(--accent);font-weight:600}
+.dt-ph{display:flex;gap:5px;margin-bottom:4px}.dt-ph i{flex:1;height:5px;border-radius:9px;background:color-mix(in srgb,var(--ink) 10%,transparent)}.dt-ph i.done{background:#30a46c}.dt-ph i.on{background:var(--accent)}
+.dt-chips{display:flex;flex-wrap:wrap;gap:5px}.dt-chip{display:inline-flex;align-items:center;gap:2px;padding:5px 4px 5px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12.5px;color:var(--ink)}.dt-chip i{font-style:normal;color:var(--muted);font-size:10px;padding:3px 6px;cursor:pointer}
 .dt-addl{display:flex;gap:4px}.dt-addl input{flex:1;min-width:0;padding:8px 9px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}
 .dt-addl button{width:34px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:17px}
 .dt-lab{display:grid;gap:5px;font-size:12.5px;color:var(--muted);margin-bottom:10px}.dt-lab input,.dt-lab select{padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}

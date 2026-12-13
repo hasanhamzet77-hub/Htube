@@ -4,7 +4,7 @@
 (function(){
 const $d=id=>document.getElementById(id);
 const e=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
-const B=()=>{S.body=S.body||{};const b=S.body;b.w=b.w||[];b.p=b.p||{};b.diets=b.diets||[];b.ddocs=b.ddocs||[];b.dlist=b.dlist||{ok:[],no:[]};return b};
+const B=()=>{S.body=S.body||{};const b=S.body;b.w=b.w||[];b.p=b.p||{};b.diets=b.diets||[];b.ddocs=b.ddocs||[];b.dlist=b.dlist||{};for(const k of ["ok","lim","no","rule"])b.dlist[k]=b.dlist[k]||[];return b};
 const r1=x=>Math.round(x*10)/10;
 const kg=x=>x==null||isNaN(x)?"–":r1(x).toLocaleString("ro-RO",{minimumFractionDigits:1,maximumFractionDigits:1});
 const sgn=x=>(x>0?"+":x<0?"−":"±")+kg(Math.abs(x));
@@ -32,7 +32,7 @@ function startHtml(){
   const w=curW();
   return `<div class="sec hl dt-start"><div class="sec-h"><h3>Începe o dietă</h3></div>
     <form id="dt-new" class="hl-grid">
-      <label class="hl-wide">Ce dietă<input id="dn-n" placeholder="ex. fără zahăr și făină, deficit caloric" maxlength="60"></label>
+      <label class="hl-wide">Ce dietă<input id="dn-n" placeholder="ex. fără zahăr și făină, deficit caloric" maxlength="60" value="${e((B().dplan||{}).name||"")}"></label>
       <label>Kg la început<input id="dn-sw" inputmode="decimal" autocomplete="off" value="${w?kg(w):""}" placeholder="kg"></label>
       <label>Kg țintă<input id="dn-tg" inputmode="decimal" autocomplete="off" placeholder="kg"></label>
       <label>Începe pe<input id="dn-s" type="date" value="${dk()}" max="${dk()}"></label>
@@ -59,6 +59,7 @@ function activeHtml(d){
       <button data-dkg="target"><small>Țintă</small><b>${kg(tg)}</b></button></div>
     ${lost!=null?`<div class="dt-lost ${lost>=0?"":"up"}"><b>${lost>=0?"−":"+"}${kg(Math.abs(lost))} kg</b><span>${lost>=0?"ai dat jos":"ai pus"} de la început${pace!=null?` · ${pace>=0?"−":"+"}${kg(Math.abs(pace))} kg/săptămână`:""}</span></div>`:""}
     ${prog!=null?`<div class="hl-bar"><i style="width:${(prog*100).toFixed(1)}%"></i></div><p class="note">${Math.round(prog*100)}% din drum${tg&&w>tg?` · mai ai ${kg(w-tg)} kg`:tg&&w<=tg?" · ai atins ținta 🎉":""}${eta?` · în ritmul ăsta, pe la ${dshort(Date.now()+eta*864e5)}`:""}</p>`:""}
+    ${phaseHtml(d)}
     ${d.note?`<p class="dt-why">„${e(d.note)}”</p>`:""}
   </div>
   <div class="sec hl dt-cheat">
@@ -75,19 +76,29 @@ function activeHtml(d){
     <div class="hadd-b"><button class="btn ghost" id="dt-end">Închei dieta</button></div>
   </div>`;
 }
+// „Faza 1 · Calmare · săptămâna 2 din 4”
+function phaseHtml(d){
+  const P=d.phases;if(!P||!P.length)return "";
+  const wk=Math.floor((Date.now()-startTs(d))/(7*864e5));let acc=0,i=0;
+  for(;i<P.length;i++){if(!P[i].w||wk<acc+P[i].w)break;acc+=P[i].w}
+  if(i>=P.length)i=P.length-1;const ph=P[i],inW=wk-acc+1;
+  return `<div class="dt-phase"><div class="dt-ph">${P.map((x,k)=>`<i class="${k<i?"done":k===i?"on":""}"></i>`).join("")}</div>
+    <b>Faza ${i+1} · ${e(ph.n)}</b><span>${ph.w?`săptămâna ${inW} din ${ph.w}`:`din săptămâna ${acc+1}, permanent`}${ph.t?` · ${e(ph.t)}`:""}</span>
+    ${ph.w&&inW>=ph.w?`<small>Treci la faza următoare doar dacă balonarea a scăzut clar.</small>`:""}</div>`;
+}
 function docsHtml(){
   const L=B().ddocs;
   return `<div class="sec hl dt-docs"><div class="sec-h"><h3>Ce am voie să mănânc</h3><span class="muted">planuri PDF sau poze</span></div>
     ${L.length?`<div class="dt-dl">${L.map(x=>`<div class="dt-doc"><button data-dopen="${x.id}"><span class="dt-dic">${x.type==="pdf"?"PDF":"🖼"}</span><span><b>${e(x.name)}</b><small>${dshort(x.added)}${x.size?` · ${Math.round(x.size/1024)} KB`:""}</small></span></button><button class="dt-dx" data-ddel="${x.id}" aria-label="Șterge">✕</button></div>`).join("")}</div>`:`<p class="note">Pune aici planul de la nutriționist, lista de cumpărături sau orice PDF ori poză cu ce ai voie să mănânci. Îl deschizi dintr-o atingere.</p>`}
-    <label class="btn ghost dt-up">＋ Adaugă PDF sau poză<input id="dt-file" type="file" accept="application/pdf,image/*" multiple hidden></label>
+    <label class="btn ghost dt-up">＋ Adaugă PDF sau poză<input id="dt-file" type="file" accept="application/pdf,image/*,.json,application/json" multiple hidden></label>
     <p class="note">Fișierele stau doar pe acest telefon (nu intră în copia de siguranță).</p></div>`;
 }
 function listsHtml(){
   const Lt=B().dlist;
-  const col=(k,t,ph)=>`<div class="dt-col ${k}"><b>${t}</b><div class="dt-chips">${Lt[k].map((x,i)=>`<button data-dlx="${k}:${i}">${e(x)} <i>✕</i></button>`).join("")||`<small class="muted">nimic încă</small>`}</div>
-    <form class="dt-addl" data-dl="${k}"><input placeholder="${ph}" maxlength="40" autocomplete="off"><button aria-label="Adaugă">＋</button></form></div>`;
+  const grp=(k,t,ph,open)=>`<details class="dt-grp ${k}"${open?" open":""}><summary><b>${t}</b><span>${Lt[k].length||""}</span></summary><div class="dt-chips">${Lt[k].map((x,i)=>`<span class="dt-chip">${e(x)} <i data-dlx="${k}:${i}" role="button" aria-label="Șterge">✕</i></span>`).join("")||`<small class="muted">nimic încă</small>`}</div>
+    <form class="dt-addl" data-dl="${k}"><input placeholder="${ph}" maxlength="80" autocomplete="off"><button aria-label="Adaugă">＋</button></form></details>`;
   return `<div class="sec hl dt-lists"><div class="sec-h"><h3>Pe scurt</h3><span class="muted">ca să nu deschizi PDF-ul</span></div>
-    <div class="dt-cols">${col("ok","✅ Am voie","ex. pui, ouă, legume")}${col("no","⛔ Evit","ex. zahăr, pâine albă")}</div></div>`;
+    ${grp("ok","✅ Am voie","ex. pui, ouă, orez",true)}${grp("lim","⚠️ Doar puțin / testez mai târziu","ex. ceapă, fasole",true)}${grp("no","⛔ Evit","ex. zahăr, sucuri",true)}${grp("rule","📌 Regulile mele","ex. nimic după cină",false)}</div>`;
 }
 
 // ── fișiere în IndexedDB ──
@@ -95,9 +106,20 @@ const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("imp-dietdocs",1);r
 async function fput(id,blob){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction("f","readwrite");t.objectStore("f").put(blob,id);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
 async function fget(id){const d=await idb();return new Promise(res=>{const q=d.transaction("f").objectStore("f").get(id);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}
 async function fdel(id){try{const d=await idb();d.transaction("f","readwrite").objectStore("f").delete(id)}catch(_){}}
+// plan gata făcut (fișier .json pregătit de Claude): liste, faze și PDF-ul planului, într-un singur fișier
+async function importPlan(j){
+  const b=B();let n=0;
+  for(const k of ["ok","lim","no","rule"])for(const x of j[k]||[])if(!b.dlist[k].includes(x)){b.dlist[k].push(x);n++}
+  if(j.pdf&&j.pdf.data){const bin=atob(j.pdf.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const id="dd"+Date.now().toString(36);await fput(id,new Blob([u],{type:"application/pdf"}));
+    b.ddocs.push({id,name:j.pdf.name||j.name||"Plan",type:"pdf",size:u.length,added:Date.now()})}
+  if(j.phases){const d=active();if(d){d.phases=j.phases;d.plan=j.name}else b.dplan={name:j.name,phases:j.phases}}
+  save();rerender();toast(`Planul „${j.name||"dietă"}” a fost adăugat`);
+}
 async function addFiles(files){
   let n=0;
   for(const f of files){
+    if(/\.json$/i.test(f.name)||/json/.test(f.type)){try{const j=JSON.parse(await f.text());if(j.imperiumDiet){await importPlan(j);continue}}catch(_){}toast("Fișierul nu e un plan IMPERIUM");continue}
     const pdf=/pdf/i.test(f.type)||/\.pdf$/i.test(f.name);if(!pdf&&!/^image\//.test(f.type))continue;
     const id="dd"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     try{await fput(id,f)}catch(_){toast("Nu am putut salva fișierul (memorie plină?)");continue}
@@ -182,7 +204,8 @@ function rerender(){if(window.Health)Health.render();if(window.Food)Food.card()}
 document.addEventListener("submit",ev=>{
   if(ev.target.id==="dt-new"){ev.preventDefault();
     const s=$d("dn-s").value||dk(),t=s===dk()?Date.now():+new Date(s+"T08:00");
-    B().diets.push({name:$d("dn-n").value.trim()||"Dietă",start:s,st:t,sw:num($d("dn-sw").value)||curW(),target:num($d("dn-tg").value),cpw:+$d("dn-c").value,note:$d("dn-no").value.trim(),cheats:[],chk:{}});
+    const pl=B().dplan;delete B().dplan;
+    B().diets.push({phases:pl&&pl.phases,plan:pl&&pl.name,name:$d("dn-n").value.trim()||(pl&&pl.name)||"Dietă",start:s,st:t,sw:num($d("dn-sw").value)||curW(),target:num($d("dn-tg").value),cpw:+$d("dn-c").value,note:$d("dn-no").value.trim(),cheats:[],chk:{}});
     save();XP("diet:"+s,20,"Ai început o dietă");rerender();toast("Dieta a început. Cronometrul merge!");return}
   const f=ev.target.closest(".dt-addl");if(f){ev.preventDefault();const i=f.querySelector("input"),v=i.value.trim();if(!v)return;
     const L=B().dlist[f.dataset.dl];if(!L.includes(v))L.push(v);save();rerender();setTimeout(()=>{const n=document.querySelector(`.dt-addl[data-dl="${f.dataset.dl}"] input`);n&&n.focus()},50)}
@@ -199,7 +222,9 @@ document.addEventListener("click",ev=>{
   if(t.closest("#dt-end")&&d){if(!confirm("Închei dieta? Rămâne în „Diete trecute”."))return;d.end=dk();d.et=Date.now();d.ew=curW();save();rerender();toast("Dietă încheiată");return}
   const op=t.closest("[data-dopen]");if(op){openDoc(op.dataset.dopen);return}
   const dl=t.closest("[data-ddel]");if(dl){const x=B().ddocs.find(z=>z.id===dl.dataset.ddel);if(x&&confirm(`Ștergi „${x.name}”?`)){B().ddocs=B().ddocs.filter(z=>z!==x);fdel(x.id);save();rerender()}return}
-  const lx=t.closest("[data-dlx]");if(lx){const [k,i]=lx.dataset.dlx.split(":");B().dlist[k].splice(+i,1);save();rerender();return}
+  const lx=t.closest("[data-dlx]");if(lx){const [k,i]=lx.dataset.dlx.split(":");const L=B().dlist[k],[x]=L.splice(+i,1);save();rerender();
+    if(x!=null){let u=document.querySelector(".fd-undo");if(u)u.remove();u=document.createElement("div");u.className="fd-undo";u.innerHTML=`<span>Șters: ${e(x)}</span><button>Anulează</button>`;document.body.appendChild(u);
+      u.querySelector("button").onclick=()=>{L.splice(+i,0,x);save();rerender();u.remove()};setTimeout(()=>u.remove(),4500)}return}
 });
 // cronometrul se actualizează singur cât pagina e deschisă
 setInterval(()=>{
