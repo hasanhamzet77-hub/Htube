@@ -125,22 +125,7 @@ function render(){
     <div id="hl-calc">${calcOut()}</div>
     <button class="btn" data-food-open style="margin-top:12px;width:100%;border:0">🍽️ Jurnalul de mâncare — notează ce ai mâncat azi</button>
   </div>`,
-    diet:()=>`
-  <div class="sec hl">
-    <div class="sec-h"><h3>Dietă</h3><span class="muted">${b.diets.filter(d=>d.end).length?b.diets.filter(d=>d.end).length+" încheiate":""}</span></div>
-    ${dA?(()=>{const days=daysBetween(dA.start,today)+1,sw=+dA.sw||null,tg=+dA.target||null,ch=sw&&kg?kg-sw:null,prog=sw&&tg&&kg&&sw!==tg?Math.max(0,Math.min(1,(sw-kg)/(sw-tg))):null;
-      return `<div class="hl-diet"><div><b>${esc(dA.name||"Dietă")}</b><small>din ${dshort(dA.start)} · ziua ${days}</small></div><div class="hl-dn">${ch!=null?sgn(ch)+" kg":"–"}</div></div>
-      ${prog!=null?`<div class="hl-bar"><i style="width:${(prog*100).toFixed(1)}%"></i></div><p class="note">${fmtKg(sw)} → ${fmtKg(kg)} kg · țintă ${fmtKg(tg)} kg (${Math.round(prog*100)}%)</p>`:""}
-      ${dA.note?`<p class="note">„${esc(dA.note)}”</p>`:""}
-      <div class="hadd-b"><button class="btn ghost" id="hl-dend">Încheie dieta</button></div>`})()
-    :`<form id="hl-df" class="hl-grid">
-      <label class="hl-wide">Ce dietă începi<input id="hl-dn" placeholder="ex. deficit caloric, keto, fără zahăr" maxlength="60"></label>
-      <label>Începe pe<input id="hl-ds" type="date" value="${today}"></label>
-      <label>Greutate țintă<input id="hl-dt" type="text" inputmode="decimal" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*" placeholder="kg"></label>
-      <label class="hl-wide">Notă (de ce o faci)<input id="hl-dno" maxlength="140" placeholder="opțional"></label>
-      <button class="btn hl-wide" type="submit">Încep dieta</button></form>`}
-    ${b.diets.filter(d=>d.end).length?`<details class="hl-list"><summary>Diete trecute</summary>${b.diets.filter(d=>d.end).slice().reverse().map(d=>`<div class="hl-li"><span>${esc(d.name||"Dietă")}<small> ${dshort(d.start)} – ${dshort(d.end)} · ${daysBetween(d.start,d.end)+1} zile</small></span><b>${d.sw&&d.ew?sgn(d.ew-d.sw)+" kg":""}</b></div>`).join("")}</details>`:""}
-  </div>`,
+    diet:()=>window.Diet?Diet.html():"",
     fast:()=>`
   <div class="sec hl" id="hl-fast">
     <div class="sec-h"><h3>Post</h3><span class="muted">${b.fast.hist.length?`${b.fast.hist.length} posturi`:""}</span></div>

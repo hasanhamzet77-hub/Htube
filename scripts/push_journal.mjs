@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 const require = createRequire(process.cwd() + "/");
 const webpush = require("web-push");
 
-const PUB = "BBu5kjxtRDHu6WHChz9WwL2lBGNCMDjTw1HvEfnxOdLYOSLsuV9JuMyQuP2Eq1k_0s2JLamP9qkbCGrg5X4JUTw";
+const PUB = "BFLdN-lnEhP6FkPRWUgjbHxoQiTXPMqUe2qryQs5AJClUp_dSXkpH4SEyzZ6fp4Gc9N7IrgD4gLRFwLH4jTuaOo";
 const PRIV = (process.env.VAPID_PRIVATE || "").trim();
 const SENT = ".pushsent/sent.json";
 if (!PRIV) { console.log("::notice::Lipsește secretul VAPID_PRIVATE — nu trimit nimic."); process.exit(0); }

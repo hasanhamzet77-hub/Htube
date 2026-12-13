@@ -105,7 +105,7 @@ function card(){
       <span class="fd-rw">${ring(s.k,G.k,62)}<b>${fmt(s.k)}</b></span>
       <span class="fd-ct"><small>Mâncare azi</small><b>${s.k?left>=0?`mai ai ${fmt(left)} kcal`:`+${fmt(-left)} kcal peste țintă`:`țintă ${fmt(G.k)} kcal`}</b>
         <span class="fd-pb"><i style="width:${Math.min(100,s.p/G.p*100).toFixed(0)}%"></i></span><em>Proteine ${fmt(s.p)} / ${fmt(G.p)} g${last?" · "+e(last):""}</em></span></button>
-    <button class="fd-plus" id="fd-quick" aria-label="Adaugă ce ai mâncat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>`;
+    <button class="fd-plus" id="fd-quick" aria-label="Adaugă ce ai mâncat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>${(()=>{const D=window.Diet&&Diet.brief();return D?`<button class="fd-diet" data-diet-open>🥗 ${e(D.name)} · ziua ${D.day} · fără cheat meal de ${D.free} ${D.free===1?"zi":"zile"}<span>›</span></button>`:""})()}`;
 }
 
 // ── pagina jurnalului ──
@@ -279,6 +279,7 @@ function goalSheet(){
 document.addEventListener("click",ev=>{
   if(ev.target.closest("#fd-quick")){addSheet(dk());return}
   if(ev.target.closest("#fd-open")||ev.target.closest("[data-food-open]")){open()}
+  if(ev.target.closest("[data-diet-open]")){S.spTab="body";S.sub=S.sub||{};S.sub.corp="diet";save();if(typeof switchTo==="function")switchTo("sport");setTimeout(()=>{window.Health&&Health.show();window.scrollTo(0,0)},60)}
 });
 window.Food={card,open,add:addSheet,today:()=>sumOf(day(dk()))};
 })();
