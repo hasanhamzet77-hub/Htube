@@ -90,7 +90,8 @@ function docsHtml(){
   const L=B().ddocs;
   return `<div class="sec hl dt-docs"><div class="sec-h"><h3>Ce am voie să mănânc</h3><span class="muted">planuri PDF sau poze</span></div>
     ${L.length?`<div class="dt-dl">${L.map(x=>`<div class="dt-doc"><button data-dopen="${x.id}"><span class="dt-dic">${x.type==="pdf"?"PDF":"🖼"}</span><span><b>${e(x.name)}</b><small>${dshort(x.added)}${x.size?` · ${Math.round(x.size/1024)} KB`:""}</small></span></button><button class="dt-dx" data-ddel="${x.id}" aria-label="Șterge">✕</button></div>`).join("")}</div>`:`<p class="note">Pune aici planul de la nutriționist, lista de cumpărături sau orice PDF ori poză cu ce ai voie să mănânci. Îl deschizi dintr-o atingere.</p>`}
-    <label class="btn ghost dt-up">＋ Adaugă PDF sau poză<input id="dt-file" type="file" accept="application/pdf,image/*,.json,application/json" multiple hidden></label>
+    <label class="btn ghost dt-up">＋ Adaugă PDF sau poză<input id="dt-file" type="file" accept="application/pdf,image/*" multiple hidden></label>
+    <label class="btn ghost dt-up dt-up2">📥 Importă un plan gata făcut (.json)<input id="dt-plan" type="file" hidden></label>
     <p class="note">Fișierele stau doar pe acest telefon (nu intră în copia de siguranță).</p></div>`;
 }
 function listsHtml(){
@@ -119,7 +120,7 @@ async function importPlan(j){
 async function addFiles(files){
   let n=0;
   for(const f of files){
-    if(/\.json$/i.test(f.name)||/json/.test(f.type)){try{const j=JSON.parse(await f.text());if(j.imperiumDiet){await importPlan(j);continue}}catch(_){}toast("Fișierul nu e un plan IMPERIUM");continue}
+    if(/\.json$/i.test(f.name)||/json|text\/plain/.test(f.type)||(!f.type&&!/\.(pdf|jpe?g|png|heic|webp)$/i.test(f.name))){try{const j=JSON.parse(await f.text());if(j.imperiumDiet){await importPlan(j);continue}}catch(_){}toast("Fișierul nu e un plan IMPERIUM");continue}
     const pdf=/pdf/i.test(f.type)||/\.pdf$/i.test(f.name);if(!pdf&&!/^image\//.test(f.type))continue;
     const id="dd"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     try{await fput(id,f)}catch(_){toast("Nu am putut salva fișierul (memorie plină?)");continue}
@@ -210,7 +211,7 @@ document.addEventListener("submit",ev=>{
   const f=ev.target.closest(".dt-addl");if(f){ev.preventDefault();const i=f.querySelector("input"),v=i.value.trim();if(!v)return;
     const L=B().dlist[f.dataset.dl];if(!L.includes(v))L.push(v);save();rerender();setTimeout(()=>{const n=document.querySelector(`.dt-addl[data-dl="${f.dataset.dl}"] input`);n&&n.focus()},50)}
 });
-document.addEventListener("change",ev=>{if(ev.target.id==="dt-file"){addFiles([...ev.target.files]);ev.target.value=""}});
+document.addEventListener("change",ev=>{if(ev.target.id==="dt-file"||ev.target.id==="dt-plan"){addFiles([...ev.target.files]);ev.target.value=""}});
 document.addEventListener("click",ev=>{
   const t=ev.target;if(!t.closest("#dt"))return;
   const d=active();
