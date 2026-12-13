@@ -34,7 +34,9 @@ for (const s of subs) {
   if (!TEST && sent.includes(id)) { console.log(id, "deja trimis azi"); continue; }
   if (!TEST && (now < target || now > target + 150)) { console.log(id, "nu e ora", now, target); continue; }
   try {
-    await webpush.sendNotification({ endpoint: s.e, keys: s.k }, JSON.stringify({ title: "Jurnalul de seară", body, url: "./?open=jurnal" }), { TTL: 3 * 3600, urgency: "normal" });
+    // cheia publică vine din codul trimis de telefon (perechea ei privată e secretul VAPID_PRIVATE)
+    await webpush.sendNotification({ endpoint: s.e, keys: s.k }, JSON.stringify({ title: "Jurnalul de seară", body, url: "./?open=jurnal" }),
+      { TTL: 3 * 3600, urgency: "normal", vapidDetails: { subject: "https://hasanhamzet77-hub.github.io/htube/", publicKey: s.p || PUB, privateKey: PRIV } });
     console.log(id, "trimis");
     if (!TEST) { sent.push(id); changed = true; }
   } catch (e) {

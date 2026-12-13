@@ -1484,6 +1484,10 @@ button,a,label,summary{touch-action:manipulation}
     <label class="tog" style="gap:12px">Ora <input type="time" id="jn-time" value="21:30" style="width:auto;flex:none"></label>
     <div class="hadd-b"><button class="btn" id="jn-on">Activează notificările</button><button class="btn ghost" id="jn-test">Testează</button></div>
     <p class="note" id="jn-st"></p>
+    <div id="jn-key" hidden><p class="note"><b>Cheia ta privată pentru GitHub</b>: pune-o o singură dată în GitHub → Settings → Secrets and variables → Actions → New repository secret, cu numele <b>VAPID_PRIVATE</b>. Nu o trimite nimănui (nici lui Claude).</p>
+      <textarea id="jn-ktxt" readonly rows="2" style="font-size:12px;font-family:ui-monospace,monospace"></textarea>
+      <div class="hadd-b"><button class="btn ghost" id="jn-kcopy">Copiază cheia privată</button></div></div>
+    <p class="note" id="jn-codeh" hidden><b>Codul pentru Claude</b> (nu conține cheia privată): copiază-l și trimite-l o dată în chat.</p>
     <div id="jn-code" hidden><textarea id="jn-txt" readonly rows="3" style="font-size:11px;font-family:ui-monospace,monospace"></textarea>
       <div class="hadd-b"><button class="btn" id="jn-copy">Copiază codul</button></div></div>
 
@@ -2298,6 +2302,15 @@ function buildShorts(startId){
 
 // ── notificări pentru jurnal (Web Push, trimise seara de un robot GitHub) ──
 const VAPID_PUB="BFLdN-lnEhP6FkPRWUgjbHxoQiTXPMqUe2qryQs5AJClUp_dSXkpH4SEyzZ6fp4Gc9N7IrgD4gLRFwLH4jTuaOo";
+const b64e=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function vapidKeys(){
+  let pub=localStorage.getItem("imp-vapid-pub"),priv=localStorage.getItem("imp-vapid-priv");
+  if(pub&&priv)return {pub,priv};
+  const kp=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
+  pub=b64e(await crypto.subtle.exportKey("raw",kp.publicKey));priv=(await crypto.subtle.exportKey("jwk",kp.privateKey)).d;
+  localStorage.setItem("imp-vapid-pub",pub);localStorage.setItem("imp-vapid-priv",priv);
+  return {pub,priv};
+}
 const b64u=s=>{const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(b,c=>c.charCodeAt(0))};
 function jnRender(){
   if(S.jn&&S.jn.code&&S.jn.kv!==2){delete S.jn.code;save()}      // cheie nouă de notificări (dec. 2026): trebuie reactivat
@@ -2306,23 +2319,25 @@ function jnRender(){
   $("jn-st").textContent=!("PushManager" in window)?"Telefonul nu permite notificări aici: deschide IMPERIUM din iconița de pe ecranul principal (iOS 16.4 sau mai nou).":
     perm==="denied"?"Notificările sunt blocate. Le pornești din Setări iPhone → Notificări → IMPERIUM.":
     S.jn&&S.jn.code?`Activate pentru ${S.jn.t}. Dacă n-ai trimis încă codul, copiază-l și trimite-l lui Claude o singură dată.`:"";
-  if(S.jn&&S.jn.code){$("jn-code").hidden=false;$("jn-txt").value=S.jn.code}
+  if(S.jn&&S.jn.code){$("jn-code").hidden=false;$("jn-codeh").hidden=false;$("jn-txt").value=S.jn.code}
+  const pk=localStorage.getItem("imp-vapid-priv");if(pk&&S.jn&&S.jn.code){$("jn-key").hidden=false;$("jn-ktxt").value=pk}
 }
 $("jn-on").addEventListener("click",async()=>{
   try{
     if(!("PushManager" in window)||!navigator.serviceWorker){jnRender();return}
     const p=await Notification.requestPermission();if(p!=="granted"){jnRender();toast("Notificările nu sunt permise");return}
-    const reg=await navigator.serviceWorker.ready;
+    const reg=await navigator.serviceWorker.ready,K=await vapidKeys();
     let sub=await reg.pushManager.getSubscription();
     // abonament vechi, făcut cu altă cheie: îl refacem
-    if(sub){try{const k=sub.options&&sub.options.applicationServerKey;const old=k?btoa(String.fromCharCode(...new Uint8Array(k))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""):"";if(old!==VAPID_PUB){await sub.unsubscribe();sub=null}}catch(_){}}
-    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+    if(sub){try{const k=sub.options&&sub.options.applicationServerKey;if(!k||b64e(k)!==K.pub){await sub.unsubscribe();sub=null}}catch(_){}}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(K.pub)});
     const t=$("jn-time").value||"21:30",[h,m]=t.split(":").map(Number),j=sub.toJSON();
-    const code="IMP1."+btoa(JSON.stringify({e:j.endpoint,k:j.keys,h,m})).replace(/=+$/,"");
+    const code="IMP1."+btoa(JSON.stringify({e:j.endpoint,k:j.keys,h,m,p:K.pub})).replace(/=+$/,"");
     S.jn={t,code,kv:2};save();jnRender();toast("Gata! Copiază codul de mai jos");
   }catch(e){toast("Nu am putut activa notificările");$("jn-st").textContent=String(e&&e.message||e)}
 });
 $("jn-time").addEventListener("change",()=>{if(S.jn&&S.jn.code)$("jn-st").textContent="Ai schimbat ora: apasă din nou „Activează” și trimite codul nou."});
+$("jn-kcopy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("jn-ktxt").value);toast("Cheia privată copiată")}catch(e){$("jn-ktxt").select();toast("Selectează și copiază")}});
 $("jn-copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("jn-txt").value);toast("Cod copiat")}catch(e){$("jn-txt").select();toast("Selectează și copiază")}});
 $("jn-test").addEventListener("click",async()=>{
   try{const p=await Notification.requestPermission();if(p!=="granted"){toast("Notificările nu sunt permise");return}
