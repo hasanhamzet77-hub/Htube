@@ -372,6 +372,9 @@ function setTab(t){
   if(t==="train"){if(!S.heat.cur&&!cs)clearInterval(tick);window.Sport&&Sport.show()}
   else{window.Sport&&Sport.hide();t==="body"?render():t==="watch"?(window.Watch&&Watch.render()):renderHeat();startTick()}
 }
+// la fiecare deschidere a aplicației, Sport pornește pe Antrenament (sau pe Saună, dacă e o sesiune în curs);
+// în timpul folosirii ține minte ultimul tab
+if(!(S.heat&&S.heat.cur))S.spTab="train";
 function show(){tab=["body","heat","watch"].includes(S.spTab)?S.spTab:"train";setTab(tab)}
 window.Health={calc,show,render,renderHeat,saunaMusic:()=>!!S.heat.cur&&S.heat.music!==false&&tab==="heat"};
 const musR=()=>{try{window.Music&&Music.refresh()}catch(e){}};
