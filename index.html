@@ -1155,6 +1155,11 @@ nav.dark .tab[aria-selected="true"]{color:#fff}
 .rf-ban{position:absolute;left:12px;right:74px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:7;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:16px;background:rgba(24,24,30,.9);color:#fff;font-size:13.5px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:rise .3s var(--ease) both}
 .rf-ban span{flex:1}.rf-ban button{font-weight:700;color:#ffb347;font-size:13.5px}.rf-ban button.x{color:#aaa;font-weight:400}
 .rofx .gs-card{max-height:86dvh;overflow-y:auto}
+.wf-ls{display:flex;flex-wrap:wrap;gap:6px}.wf-ls button{display:grid;justify-items:center;min-width:58px;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+.wf-ls button b{font:700 18px/1 var(--serif)}.wf-ls button small{font-size:11px;color:var(--muted)}.wf-ls button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.wf-ls button[aria-pressed=true] small{color:inherit;opacity:.7}
+.wf-list{display:grid;gap:2px;max-height:38dvh;overflow-y:auto;margin:4px 0 8px;border:1px solid var(--line);border-radius:14px;padding:4px 10px}
+.wf-list button{display:flex;align-items:baseline;gap:6px;padding:7px 0;border-bottom:1px solid var(--line);text-align:left;font-family:var(--serif);font-size:15px;color:var(--ink)}.wf-list button:last-of-type{border-bottom:0}
+.wf-list s{color:#e5484d}.wf-list u{text-decoration:none;background:rgba(48,164,108,.22);color:#30a46c;border-radius:3px;padding:0 1px}.wf-list small{margin-left:auto;font-family:var(--sans,system-ui);font-size:11.5px;color:var(--muted)}
 .rf-row{padding:12px 0;border-top:1px solid var(--line)}.rf-h{display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .rf-ch{width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;font:600 24px/1 var(--serif);background:color-mix(in srgb,#e5484d 12%,transparent);color:#e5484d}
 .rf-h small{font-size:13px;color:var(--muted);line-height:1.4;font-family:var(--serif)}.rf-h u{text-decoration:none;background:rgba(229,72,77,.18);color:#e5484d;border-radius:3px;padding:0 2px}
@@ -2965,11 +2970,11 @@ async function fillText(sec){
   try{
     const pg=await R.doc.getPage(n),tc=await pg.getTextContent();
     if(RD!==R)return;
-    const paras=textToParas(tc.items).map(p=>window.roFix?roFix(p,R.b.fix):p);
+    const paras=textToParas(tc.items).map(p=>window.roFix?roFix(p,R.b.fix,R.b.wfix):p);
     const before=sec.offsetHeight,above=sec.offsetTop+before<=box.scrollTop+4;
     if(paras.length){sec.innerHTML=`<h6>Pagina ${n}</h6>`+paras.map(p=>`<p>${esc(p)}</p>`).join("")}
     else if(R.b.ocrv===2&&R.b.ocr&&R.b.ocr[n]&&R.b.ocr[n].length){   // pagină scanată, deja transformată în text
-      sec.innerHTML=`<h6>Pagina ${n}</h6>`+R.b.ocr[n].map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix):p)}</p>`).join("");
+      sec.innerHTML=`<h6>Pagina ${n}</h6>`+R.b.ocr[n].map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix,R.b.wfix):p)}</p>`).join("");
     }else{   // pagină scanată (fără text): o arătăm ca imagine, apoi o „citim” (OCR) și o înlocuim cu text mare
       const v1=pg.getViewport({scale:1}),sc=Math.min(2.5,(box.clientWidth*Math.min(devicePixelRatio||1,2))/v1.width),v=pg.getViewport({scale:sc});
       const c=document.createElement("canvas");c.width=v.width|0;c.height=v.height|0;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);
@@ -3017,7 +3022,7 @@ function ocrScanned(R,n,pg,sec){
     clearTimeout(ocrSaveT);ocrSaveT=setTimeout(()=>bk.put(R.b).catch(()=>{}),1500);
     if(RD!==R||!sec.isConnected)return;
     const before=sec.offsetHeight,above=sec.offsetTop+before<=box.scrollTop+4;
-    sec.innerHTML=`<h6>Pagina ${n}</h6>`+(paras.length?paras.map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix):p)}</p>`).join(""):`<p class="muted">(pagină fără text)</p>`);markIn(sec);
+    sec.innerHTML=`<h6>Pagina ${n}</h6>`+(paras.length?paras.map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix,R.b.wfix):p)}</p>`).join(""):`<p class="muted">(pagină fără text)</p>`);markIn(sec);
     if(above)box.scrollTop+=sec.offsetHeight-before;
     rdReanchor();
   }).catch(e=>{const st=sec.querySelector(".ocrst");if(st)st.textContent="Nu am putut transforma pagina în text (e nevoie de internet prima dată).";});

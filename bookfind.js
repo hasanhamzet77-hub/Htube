@@ -15,7 +15,7 @@ const IDX=new Map();
 const db=()=>new Promise((res,rej)=>{const r=indexedDB.open("imp-booktext",1);r.onupgradeneeded=()=>r.result.createObjectStore("t",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function cacheGet(id){try{const d=await db();return await new Promise(r=>{const q=d.transaction("t").objectStore("t").get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(_){return null}}
 async function cachePut(o){try{const d=await db();d.transaction("t","readwrite").objectStore("t").put(o)}catch(_){}}
-const fixSig=b=>JSON.stringify(b.fix||null)+"|"+(b.ocrv||0)+"|"+Object.keys(b.ocr||{}).length;          // cartea → textul ei pe pagini (se păstrează cât e deschisă aplicația)
+const fixSig=b=>JSON.stringify(b.fix||null)+"|"+(b.ocrv||0)+"|"+Object.keys(b.ocr||{}).length+"|"+Object.keys(b.wfix||{}).length;          // cartea → textul ei pe pagini (se păstrează cât e deschisă aplicația)
 let panel=null,busy=false,ctrl=null;
 
 // ── textul cărții, pagină cu pagină (aceleași paragrafe ca în modul text) ──
@@ -35,7 +35,7 @@ async function index(onProg){
       let paras=[];
       try{const pg=await R.doc.getPage(n),tc=await pg.getTextContent();paras=textToParas(tc.items)}catch(_){}
       if(!paras.length&&R.b.ocr&&R.b.ocr[n])paras=R.b.ocr[n].slice();
-      if(window.roFix)paras=paras.map(p=>roFix(p,R.b.fix));
+      if(window.roFix)paras=paras.map(p=>roFix(p,R.b.fix,R.b.wfix));
       I.pages[n-1]={n,paras,f:paras.map(fold)};
       if(onProg&&(n%8===0||n===N))onProg(n,N);
     }
@@ -141,6 +141,7 @@ function ensure(){
     if(ev.target.closest("#bf-deep")){const L=RD.bf.last;if(L){RD.bf.hist.splice(-2,2);ask(L.q,true)}return}
     if(ev.target.closest("#bf-new")){RD.bf.hist=[];RD.bf.last=null;q.value="";$b("bf-clr").hidden=true;home();q.focus();return}
     if(ev.target.closest("#bf-fix")){fixSheet();return}
+    if(ev.target.closest("#bf-words")){wordSheet();return}
     if(ev.target.closest("#bf-test")){const o=$b("bf-tres");o.hidden=false;o.textContent="Testez…";Gemini.test().then(r=>{o.textContent=r.msg;o.style.color=r.ok?"":"#e5484d"});return}
     if(ev.target.closest("#bf-keydel")){if(confirm("Ștergi cheia Gemini de pe telefon?")){Gemini.remove();home()}return}
   });
@@ -161,6 +162,7 @@ function home(){
   B.innerHTML=`<div class="bf-home">
     <div class="bf-sugs">${(ai?["Despre ce e cartea asta?","Explică-mi pe scurt pagina asta","Care sunt ideile principale până aici?","Ce sfaturi practice dă cartea?"]:[]).map(s=>`<button data-sug="${e(s)}">${e(s)}</button>`).join("")}</div>
     <p class="bf-hint">${ai?"Întreabă orice despre carte și primești răspunsul cu paginile de unde vine. Sau scrie un cuvânt ca să găsești toate locurile unde apare.":"Scrie un cuvânt sau o expresie și îți arăt toate locurile din carte unde apare. Atingi un rezultat și te duc acolo."}</p>
+    <button class="bf-fix" id="bf-words"><b>f_e</b><span>Cuvinte cu litere lipsă (de ex. „ie” în loc de „fie”)? Repară-le</span></button>
     <button class="bf-fix" id="bf-fix"><b>ă ș ț</b><span>Literele românești nu apar bine în carte? Repară-le</span></button>
     ${ai?`<p class="bf-fine">Răspunsurile vin de la Gemini (Google, gratuit) · cheia …${e(Gemini.tail())} <button id="bf-test">testează</button> · <button id="bf-keydel">șterge</button></p><p class="bf-fine" id="bf-tres" hidden></p>`:`<div class="bf-card"><b>Vrei și răspunsuri, ca de la Google?</b>${window.Gemini?Gemini.form("<p>Cu o cheie gratuită Gemini poți întreba orice despre carte („ce vrea să spună aici?”, „rezumă capitolul”) și primești răspunsul cu paginile din carte.</p>"):""}</div>`}</div>`;
   if(!ai&&window.Gemini)Gemini.wire(B,()=>home());
@@ -250,16 +252,62 @@ async function fixSheet(){
 }
 // dacă o pagină din modul text are semne ciudate în cuvinte, propunem o dată reparația
 function check(paras){
-  if(!RD||!window.RoFix||RD.b.fixAsk||RD.fixShown)return;
+  if(!RD||!window.RoFix||RD.fixShown)return;
+  // cuvinte cu litere lipsă: verificăm cu dicționarul (se încarcă o singură dată, în fundal)
+  if(!RD.b.wAsk&&!RD.wChecked&&paras.join(" ").length>600){RD.wChecked=1;const R=RD;
+    RoFix.dict().then(D=>{if(RD!==R||RD.fixShown)return;const q=RoFix.badRatio(paras,D);if(q>.06)banner(`Multe cuvinte par să aibă litere lipsă (${Math.round(q*100)}%).`,wordSheet,()=>{R.b.wAsk=1;bk.put(R.b).catch(()=>{})})}).catch(()=>{})}
+  if(RD.b.fixAsk)return;
   const O=RoFix.odd(paras);const n=Object.values(O).reduce((a,o)=>a+o.n,0);if(n<3)return;
+  banner("Unele litere din carte nu apar corect.",fixSheet,()=>{RD.b.fixAsk=1;bk.put(RD.b).catch(()=>{})});
+}
+function banner(txt,go,no){
+  if(!RD||RD.fixShown)return;
   RD.fixShown=1;
-  const b=document.createElement("div");b.className="rf-ban";b.innerHTML=`<span>Unele litere din carte nu apar corect.</span><button class="go">Repară</button><button class="x" aria-label="Nu">✕</button>`;
+  const b=document.createElement("div");b.className="rf-ban";b.innerHTML=`<span>${e(txt)}</span><button class="go">Repară</button><button class="x" aria-label="Nu">✕</button>`;
   $b("reader").appendChild(b);
   const kill=()=>b.remove();
-  b.querySelector(".go").onclick=()=>{kill();fixSheet()};
-  b.querySelector(".x").onclick=()=>{kill();RD.b.fixAsk=1;bk.put(RD.b).catch(()=>{})};
-  setTimeout(kill,12000);
+  b.querySelector(".go").onclick=()=>{kill();go()};
+  b.querySelector(".x").onclick=()=>{kill();no&&no()};
+  setTimeout(kill,14000);
+}
+// ── reparatorul de cuvinte: află ce literă lipsește, arată exemple, repară toată cartea ──
+async function wordSheet(){
+  if(!RD||!window.RoFix)return;const R=RD;close();
+  const m=document.createElement("div");m.className="gsheet rofx wfx";
+  m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>Cuvinte cu litere lipsă</h3><div id="wf-b"><p class="note" id="wf-p">Citesc cartea și o compar cu dicționarul…</p></div></div>`;
+  document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
+  const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
+  m.addEventListener("click",ev=>{if(ev.target===m||ev.target.closest("[data-x]"))shut()});
+  let D,I;
+  try{[D,I]=await Promise.all([RoFix.dict(),index((n,N)=>{const p=m.querySelector("#wf-p");if(p)p.textContent=`Citesc cartea… ${n}/${N}`})])}
+  catch(err){m.querySelector("#wf-b").innerHTML=`<p class="note">Nu am putut pregăti verificarea${navigator.onLine===false?" (prima dată are nevoie de internet pentru dicționar)":""}.</p><div class="hadd-b"><button class="btn ghost" data-x>Închide</button></div>`;return}
+  if(RD!==R)return;
+  const texts=I.pages.flatMap(p=>p.paras),A=RoFix.analyze(texts,D);
+  const top=A.letters.filter(x=>x.n>=8).slice(0,8),maxN=top.length?top[0].n:0;
+  const sel=new Set(top.filter(x=>x.n>=Math.max(15,maxN*.25)).slice(0,3).map(x=>x.k)),off=new Set();
+  const had=Object.keys(R.b.wfix||{}).length;
+  const draw=()=>{
+    const P=RoFix.plan(A,D,[...sel]).filter(x=>!off.has(x.w)),occ=P.reduce((a,x)=>a+x.n,0);
+    const hl=(x)=>{const i=[...Array(x.c.length+1).keys()].find(i=>x.c.slice(0,i)+x.c.slice(i+x.k.length)===x.w&&x.c.slice(i,i+x.k.length)===x.k);return i==null?e(x.c):e(x.c.slice(0,i))+`<u>${e(x.k)}</u>`+e(x.c.slice(i+x.k.length))};
+    m.querySelector("#wf-b").innerHTML=`
+      <p class="note">${A.unkN?`Din ${A.total.toLocaleString("ro-RO")} de cuvinte, ${A.unkN.toLocaleString("ro-RO")} nu sunt în dicționar.`:"Nu am găsit cuvinte necunoscute."}${had?` Ai deja ${had} cuvinte reparate în cartea asta.`:""}</p>
+      ${top.length?`<div class="fa-h">Ce literă lipsește? (alese automat, le poți schimba)</div><div class="wf-ls">${top.map(x=>`<button data-wk="${e(x.k)}" aria-pressed="${sel.has(x.k)}"><b>${e(x.k)}</b><small>${x.n.toLocaleString("ro-RO")}×</small></button>`).join("")}</div>`:""}
+      ${P.length?`<div class="fa-h">Se vor repara ${occ.toLocaleString("ro-RO")} cuvinte (${P.length} forme) · atinge unul ca să-l lași cum e</div>
+        <div class="wf-list">${P.slice(0,60).map(x=>`<button data-ww="${e(x.w)}"><s>${e(x.w)}</s> → <b>${hl(x)}</b><small>${x.n}×</small></button>`).join("")}${P.length>60?`<p class="note">…și încă ${P.length-60}</p>`:""}</div>`:sel.size?`<p class="note">Nimic de reparat cu literele alese.</p>`:""}
+      ${off.size?`<p class="note">Lași neschimbate: ${[...off].map(e).join(", ")}</p>`:""}
+      <div class="hadd-b">${had?`<button class="btn ghost" id="wf-undo">Scoate reparațiile</button>`:`<button class="btn ghost" data-x>Închide</button>`}${P.length?`<button class="btn" id="wf-ok">Repară</button>`:""}</div>
+      <p class="note">Folosesc un dicționar românesc: unde lipsește litera aleasă și cuvântul corect există, îl completez. Pagina originală (modul „Aa”) rămâne neatinsă.</p>`;
+  };
+  draw();
+  m.addEventListener("click",ev=>{
+    const k=ev.target.closest("[data-wk]");if(k){const v=k.dataset.wk;sel.has(v)?sel.delete(v):sel.add(v);draw();return}
+    const w=ev.target.closest("[data-ww]");if(w){off.add(w.dataset.ww);draw();return}
+    if(ev.target.closest("#wf-undo")){R.b.wfix=null;R.b.wAsk=1;save2();shut();toast("Reparațiile au fost scoase");return}
+    if(ev.target.closest("#wf-ok")){const P=RoFix.plan(A,D,[...sel]).filter(x=>!off.has(x.w));const map=Object.assign({},R.b.wfix||{});P.forEach(x=>{map[x.w]=x.c});
+      R.b.wfix=map;R.b.wAsk=1;save2();shut();toast(`Am reparat ${P.reduce((a,x)=>a+x.n,0).toLocaleString("ro-RO")} cuvinte`)}
+  });
+  function save2(){bk.put(R.b).catch(()=>{});IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}}
 }
 function warm(){if(RD&&window.Gemini)index().catch(()=>{})}
-window.BookFind={open,close,check,fixSheet,warm};
+window.BookFind={open,close,check,fixSheet,wordSheet,warm};
 })();

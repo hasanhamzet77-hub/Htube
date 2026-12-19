@@ -28,11 +28,58 @@ function auto(s){
   if(/ı/.test(t))t=t.replace(/ı/g,"i");
   return t;
 }
-function fix(s,map){
+function fix(s,map,wmap){
   let t=String(s??"");
   if(map)for(const k of Object.keys(map))if(map[k]!=null&&t.includes(k))t=t.split(k).join(map[k]);
-  return auto(t);
+  t=auto(t);
+  return wmap?words(t,wmap):t;
 }
+// ── cuvinte cu litere lipsă (de ex. „ie” în loc de „fie”, „oarte” în loc de „foarte”) ──
+// înlocuiri cuvânt cu cuvânt, păstrând literele mari
+const caseAs=(tok,r)=>tok.length>1&&tok===tok.toUpperCase()?r.toUpperCase():tok[0]!==tok[0].toLowerCase()?r[0].toUpperCase()+r.slice(1):r;
+// cuvintele scurte lipite cu cratimă („i-a”, „s-a”, „n-am”) nu se ating
+const clitic=(t,i,len)=>len<=2&&(t[i+len]==="-"||t[i-1]==="-");
+function words(t,wmap){return t.replace(/\p{L}+/gu,(tok,i)=>{const r=wmap[tok.toLowerCase()];if(!r||clitic(t,i,tok.length))return tok;
+  let o=caseAs(tok,r);const before=t.slice(0,i).trimEnd();if(o[0]===o[0].toLowerCase()&&(!before||/[.!?…„"»—]$/.test(before)))o=o[0].toUpperCase()+o.slice(1);return o})}
+let DICT=null;
+// lista de cuvinte românești, ordonate după cât de des apar (FrequencyWords, Hermit Dave, CC BY-SA 4.0)
+async function dict(){
+  if(DICT)return DICT;
+  const r=await fetch("ro-words.txt");if(!r.ok)throw new Error("Nu am putut încărca dicționarul");
+  const L=(await r.text()).split("\n"),m=new Map();L.forEach((w,i)=>{if(w&&!m.has(w))m.set(w,i)});
+  DICT=m;return m;
+}
+const ALPHA=[..."abcdefghijklmnopqrstuvwxyzăâîșț"],PAIRS=["fi","fl","ff","ft","ffi","ffl"];
+// caută ce literă lipsește de obicei din cuvintele necunoscute ale cărții
+function analyze(texts,D){
+  const cnt=new Map();
+  for(const t0 of texts){const t=String(t0);for(const m of t.matchAll(/\p{L}+/gu)){const w=m[0].toLowerCase();if(w.length>24||clitic(t,m.index,w.length))continue;cnt.set(w,(cnt.get(w)||0)+1)}}
+  const total=[...cnt.values()].reduce((a,b)=>a+b,0);
+  const unk=[...cnt.entries()].filter(([w])=>w.length>1&&!D.has(w)&&!/\d/.test(w));
+  const by=new Map();         // literă → [{w,c,n}]
+  for(const [w,n] of unk){
+    const best=new Map();
+    for(const ins of [...ALPHA,...PAIRS])for(let i=0;i<=w.length;i++){const c=w.slice(0,i)+ins+w.slice(i),r=D.get(c);
+      if(r!=null&&(!best.has(ins)||r<best.get(ins).r))best.set(ins,{c,r})}
+    for(const [ins,{c,r}] of best){if(!by.has(ins))by.set(ins,[]);by.get(ins).push({w,c,n,r})}
+  }
+  const unkN=unk.reduce((a,[,n])=>a+n,0);
+  const letters=[...by.entries()].map(([k,L])=>({k,n:L.reduce((a,x)=>a+x.n,0),types:L.length})).sort((a,b)=>b.n-a.n);
+  return {cnt,by,letters,total,unkN};
+}
+// înlocuirile pentru literele alese: necunoscute + cuvinte rare care sunt aproape sigur forma stricată a unuia foarte des întâlnit
+function plan(A,D,keys){
+  const out=new Map();
+  for(const k of keys)for(const x of A.by.get(k)||[]){const o=out.get(x.w);if(!o||x.r<o.r)out.set(x.w,{w:x.w,c:x.c,n:x.n,r:x.r,k})}
+  // cuvinte care există, dar în cartea asta apar mult prea des față de forma întreagă („ie” de 200 de ori, „fie” niciodată)
+  for(const [w,n] of A.cnt){if(out.has(w)||!D.has(w)||n<2)continue;const rw=D.get(w);
+    for(const k of keys)for(let i=0;i<=w.length;i++){const c=w.slice(0,i)+k+w.slice(i),r=D.get(c);if(r==null||r>=rw)continue;
+      const nc=A.cnt.get(c)||0,lang=(r+50)/(rw+50),obs=n/(nc+.5);
+      if((obs>=6*lang&&nc<n)||(r<2500&&rw>40*(r+50)))if(!out.has(w)||r<out.get(w).r)out.set(w,{w,c,n,r,k,rare:1})}}
+  return [...out.values()].sort((a,b)=>b.n-a.n);
+}
+// cât de „stricat” pare un text: partea de cuvinte (cu literă mică) care nu sunt în dicționar
+function badRatio(texts,D){let t=0,b=0;for(const s of texts)for(const tok of String(s).match(/\p{L}{2,}/gu)||[]){if(tok[0]!==tok[0].toLowerCase())continue;t++;if(!D.has(tok))b++}return t>40?b/t:0}
 const isOdd=ch=>ch.codePointAt(0)>=128&&!/\s/.test(ch)&&!OK.has(ch);
 // semnele ciudate dintr-un set de paragrafe: {semn: {n: de câte ori, ex: [exemple]}}
 function odd(paras){
@@ -75,5 +122,5 @@ function sheet({paras,map,onSave}){
   });
 }
 window.roFix=fix;
-window.RoFix={fix,auto,odd,sheet};
+window.RoFix={fix,auto,odd,sheet,dict,analyze,plan,badRatio,words};
 })();

@@ -120,7 +120,8 @@ function sceneNow(){
   return sc&&pool(sc).length?sc:null;                                   // Feed, Shorts, Salvate, Setări, Raft: liniște
 }
 function pool(sc){
-  if(sc==="raft")return [...(MINE.raft||[]),...((LIST&&LIST.raft)||[])].filter(t=>!bad.has(t.f));
+  // la citit: doar muzica ta; piesele aplicației numai dacă le pornești din playlist
+  if(sc==="raft")return [...(MINE.raft||[]),...(S.music.appRaft?((LIST&&LIST.raft)||[]):[])].filter(t=>!bad.has(t.f));
   if(MINE[sc]&&MINE[sc].length)return MINE[sc].filter(t=>!bad.has(t.f));return (LIST&&LIST[sc]||[]).filter(t=>!bad.has(t.f))}
 S.music.pl=Object.assign({sel:null,mode:"seq"},S.music.pl||{});   // seq = în ordine · shuf = amestecat · one = repetă piesa
 const order={};
@@ -260,7 +261,7 @@ function plDraw(){
     <div class="pl-modes">${[["seq","În ordine"],["shuf","Amestecat"],["one","Repetă piesa"]].map(([k,l])=>`<button data-plm="${k}" aria-pressed="${P.mode===k}">${l}</button>`).join("")}</div>
     <div class="pl-h"><span>Muzica ta</span><label class="pl-add" for="pl-in">＋ Adaugă din telefon</label></div>
     ${mine.length?mine.map(plRow).join(""):`<p class="pl-empty">Apasă „Adaugă din telefon” și alege o melodie din Fișiere. Rămâne salvată pe telefon, chiar și fără internet.</p>`}
-    ${app.length?`<div class="pl-h"><span>Din aplicație</span></div>${app.map(plRow).join("")}`:""}
+    ${app.length?`<div class="pl-h"><span>Din aplicație · ${app.length} piese</span><label class="tog"><input type="checkbox" id="pl-app" ${S.music.appRaft?"checked":""}> ${S.music.appRaft?"Pornite":"Oprite"}</label></div>${S.music.appRaft?app.map(plRow).join(""):`<p class="pl-empty">La citit se aude doar muzica ta. Pornește-le dacă vrei și piesele liniștite din aplicație.</p>`}`:""}
     ${LIST&&LIST.credit?`<p class="pl-cr">${esc2(LIST.credit)}</p>`:""}`;
 }
 function plOpenSheet(){
@@ -274,6 +275,9 @@ function plOpenSheet(){
   plDraw();refresh();
   const tk=setInterval(()=>{if(!plEl){clearInterval(tk);return}const b=plEl.querySelector(".pl-bar i");if(b&&el.duration)b.style.width=Math.min(100,el.currentTime/el.duration*100).toFixed(1)+"%"},1000);
   const shut=()=>{if(!plEl)return;const m=plEl;plEl=null;plOpen=false;m.classList.remove("in");setTimeout(()=>m.remove(),350);refresh()};
+  plEl.addEventListener("change",e=>{if(e.target.id==="pl-app"){S.music.appRaft=e.target.checked;
+    if(!S.music.appRaft&&cur&&curScene==="raft"&&!cur.mine){remember();delete S.music.last.raft;cur=null;curScene=null;want=false;lastTitle=""}
+    save();refresh();plDraw()}});
   plEl.addEventListener("click",async e=>{
     if(e.target===plEl){shut();return}
     const f=e.target.closest("[data-plf]");
