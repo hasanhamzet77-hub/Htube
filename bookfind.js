@@ -445,5 +445,47 @@ function aiList(R){
   m.addEventListener("click",ev=>{if(ev.target===m||ev.target.closest("[data-x]")){shut();if(ch&&RD===R){IDX.delete(R.b.id);const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}return}
     const x=ev.target.closest("[data-aix]");if(x){const w=x.dataset.aix;delete R.b.wai[w];if(R.b.wfix)delete R.b.wfix[w];R.b.wkeep=[...new Set([...(R.b.wkeep||[]),w])];bk.put(R.b).catch(()=>{});ch=1;draw()}});
 }
-window.BookFind={open,close,check,fixSheet,wordSheet,warm,aiRun,aiList};
+// ── corectează un cuvânt găsit de tine: atingi cuvântul → „Corectează” → AI + dicționar → se schimbă în toată cartea ──
+async function fixWord(raw,ctx){
+  const R=RD;if(!R||!window.RoFix)return;
+  let D=null;try{D=await RoFix.dict()}catch(_){}
+  const toks=String(raw||"").match(/\p{L}+/gu)||[];if(!toks.length)return;
+  // dintr-o selecție mai lungă îl luăm pe primul cuvânt care nu există
+  const tok=(D&&toks.find(t=>!(D.get(t.toLowerCase())<RoFix.CORE)))||toks[0],w=tok.toLowerCase();
+  const back=Object.entries(R.b.wfix||{}).find(([k,v])=>v===w);       // e deja un cuvânt corectat?
+  const sent=(()=>{const t=String(ctx||"");const i=t.toLowerCase().indexOf(w);if(i<0)return t.slice(0,220);const a=Math.max(0,t.lastIndexOf(".",i-1)+1,i-140),b=Math.min(t.length,(t.indexOf(".",i+w.length)+1)||t.length,i+160);return t.slice(a,b).trim()})();
+  const dict=D?RoFix.gen(w,D).slice(0,4).map(x=>x.c):[];
+  let ai=null,aiState=window.Gemini&&Gemini.has()?"load":"none",val=dict[0]||w;
+  const m=document.createElement("div");m.className="gsheet rofx";
+  const hl=e(sent).replace(new RegExp(`(^|[^\\p{L}])(${e(tok).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")})(?=[^\\p{L}]|$)`,"u"),"$1<mark>$2</mark>");
+  const draw=()=>{m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>✏️ Corectează „${e(tok)}”</h3>
+    ${sent?`<p class="fw-ctx">${hl}</p>`:""}
+    ${back?`<p class="note">E deja corectat: în carte era „<b>${e(back[0])}</b>”. <button class="fw-undo" id="fw-undo">Scoate corectura</button></p>`:""}
+    <div class="fa-h">Propuneri</div>
+    <div class="sc-c fw-sug">${aiState==="load"?`<span class="fw-ai"><i class="ai-sp"></i> Gemini se uită…</span>`:""}${ai&&ai.c&&ai.c!==w?`<button data-fv="${e(ai.c)}" aria-pressed="${val===ai.c}">✨ ${e(ai.c)}</button>`:""}${dict.filter(c=>!ai||c!==ai.c).map(c=>`<button data-fv="${e(c)}" aria-pressed="${val===c}">${e(c)}</button>`).join("")}${!dict.length&&aiState!=="load"&&!(ai&&ai.c&&ai.c!==w)?`<small class="muted">nicio propunere, scrie-l tu mai jos</small>`:""}</div>
+    ${ai&&ai.ok?`<p class="note">Gemini crede că „${e(tok)}” e scris corect aici.</p>`:""}${aiState==="err"?`<p class="note">Gemini nu a răspuns acum; alege din dicționar sau scrie-l tu.</p>`:""}
+    <label class="dt-lab" style="margin-top:12px">Cuvântul corect<input id="fw-v" value="${e(val)}" autocomplete="off" autocapitalize="off" autocorrect="off"></label>
+    <p class="note">Se schimbă peste tot unde apare „${e(tok)}” în carte. Pagina originală (modul „Aa”) rămâne neatinsă.</p>
+    <div class="hadd-b"><button class="btn ghost" data-x>Renunță</button><button class="btn" id="fw-ok">Înlocuiește</button></div></div>`};
+  draw();document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
+  const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
+  const relayout=()=>{IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}};
+  m.addEventListener("input",ev=>{if(ev.target.id==="fw-v")val=ev.target.value.trim()});
+  m.addEventListener("click",ev=>{
+    if(ev.target===m||ev.target.closest("[data-x]")){shut();return}
+    const f=ev.target.closest("[data-fv]");if(f){val=f.dataset.fv;draw();return}
+    if(ev.target.closest("#fw-undo")){delete R.b.wfix[back[0]];if(R.b.wai)delete R.b.wai[back[0]];R.b.wkeep=[...new Set([...(R.b.wkeep||[]),back[0]])];bk.put(R.b).catch(()=>{});shut();relayout();toast("Corectura a fost scoasă");return}
+    if(ev.target.closest("#fw-ok")){const c=(val||"").toLowerCase();if(!c||!/^[\p{L}-]+$/u.test(c)){toast("Scrie un singur cuvânt");return}if(c===w){shut();return}
+      const base=back?back[0]:w;R.b.wfix=Object.assign({},R.b.wfix||{},{[base]:c});R.b.wman=Object.assign({},R.b.wman||{},{[base]:c});
+      R.b.wkeep=(R.b.wkeep||[]).filter(x=>x!==base);bk.put(R.b).catch(()=>{});shut();relayout();toast(`„${tok}” → „${c}” în toată cartea`)}
+  });
+  if(aiState==="load"){
+    try{const r=await Gemini.json({system:"Ești corector pentru cărți românești extrase din PDF-uri sau scanate, unde unele cuvinte au litere lipsă (mai ales fi, fl, ti, tt, tf, ft), litere înlocuite sau diacritice lipsă. Răspunzi numai cu JSON.",
+      prompt:`Propoziția: «${sent||tok}»\nCuvântul «${tok}» pare stricat. Care e forma lui corectă în contextul ăsta? Răspunde JSON: {"c": "cuvântul corect, un singur cuvânt, cu diacritice", "ok": true dacă de fapt e deja corect}.`,max:300});
+      const o=Array.isArray(r)?r[0]:r;ai={c:String(o&&o.c||"").trim().toLowerCase(),ok:!!(o&&o.ok)};if(ai.c&&ai.c!==w&&/^[\p{L}-]+$/u.test(ai.c))val=ai.c;aiState="done"}
+    catch(_){aiState="err"}
+    if(m.isConnected){const keep=m.querySelector("#fw-v");if(keep&&keep.value.trim()&&keep.value.trim()!==(dict[0]||w))val=keep.value.trim();draw()}
+  }
+}
+window.BookFind={open,close,check,fixSheet,wordSheet,warm,aiRun,aiList,fixWord};
 })();

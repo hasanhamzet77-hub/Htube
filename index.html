@@ -1155,6 +1155,8 @@ nav.dark .tab[aria-selected="true"]{color:#fff}
 .rf-ban{position:absolute;left:12px;right:74px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:7;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:16px;background:rgba(24,24,30,.9);color:#fff;font-size:13.5px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:rise .3s var(--ease) both}
 .rf-ban span{flex:1}.rf-ban button{font-weight:700;color:#ffb347;font-size:13.5px}.rf-ban button.x{color:#aaa;font-weight:400}
 .rofx .gs-card{max-height:86dvh;overflow-y:auto}
+.fw-ctx{font-family:var(--serif);font-size:15px;line-height:1.5;color:var(--muted);margin:4px 0 8px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent)}.fw-ctx mark{background:rgba(229,72,77,.2);color:#e5484d;border-radius:3px;padding:0 2px}
+.fw-ai{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.fw-ai .ai-sp{border-color:color-mix(in srgb,var(--ink) 20%,transparent);border-top-color:var(--accent)}.fw-undo{color:var(--accent);font-weight:700;font-size:13px}
 .sc-ai{display:grid;gap:3px;width:100%;text-align:left;padding:14px 16px;border-radius:16px;margin-bottom:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 22%,transparent),color-mix(in srgb,#ff6ad5 16%,transparent));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);color:var(--ink)}
 .sc-ai b{font-size:15.5px}.sc-ai small{font-size:12.5px;color:var(--muted)}
 .ai-pill{position:absolute;left:12px;right:74px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:16px;background:rgba(24,24,30,.92);color:#fff;font-size:13px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:rise .3s var(--ease) both}
@@ -1612,7 +1614,7 @@ button,a,label,summary{touch-action:manipulation}
     <button id="rd-del" aria-label="Șterge cartea"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
   </div>
   <div id="rd-pages"></div>
-  <div id="bm-pop" hidden><button id="bm-set"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg> Semn de carte la <b id="bm-w"></b></button><button id="bm-dex" hidden><span class="bmq">📖</span> Explicație</button><button id="bm-note" hidden><span class="bmq">❝</span> Salvează în notițe</button><button id="bm-ask"><span class="bmq">🔍</span> <span id="bm-askt">Întreabă despre asta</span></button></div>
+  <div id="bm-pop" hidden><button id="bm-set"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg> Semn de carte la <b id="bm-w"></b></button><button id="bm-dex" hidden><span class="bmq">📖</span> Explicație</button><button id="bm-note" hidden><span class="bmq">❝</span> Salvează în notițe</button><button id="bm-fix" hidden><span class="bmq">✏️</span> Corectează cuvântul</button><button id="bm-ask"><span class="bmq">🔍</span> <span id="bm-askt">Întreabă despre asta</span></button></div>
   <button id="rd-find" aria-label="Caută în carte"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
 </div>
 
@@ -3220,6 +3222,7 @@ function bmPop(x,y,mk){
   $("bm-note").hidden=!(mk.sel&&mk.sel.split(/\s+/).length>=3);
   $("bm-ask").hidden=!(window.BookFind&&(mk.w||mk.sel));$("bm-askt").textContent=window.Gemini&&Gemini.has()?"Întreabă despre asta":"Caută în carte";
   $("bm-dex").hidden=!(window.Dex&&mk.w&&/\p{L}{2,}/u.test(mk.w));
+  $("bm-fix").hidden=!(window.BookFind&&mk.m==="text"&&mk.w&&/\p{L}/u.test(mk.w));
   // butoanele stau deasupra degetului; dacă nu încap sus, coboară sub el
   const W=innerWidth,w=p.offsetWidth||210,h=p.offsetHeight||50;p.style.left=Math.max(10,Math.min(W-w-10,x-w/2))+"px";
   p.style.top=(y-h-14>=60?y-h-14:Math.min(innerHeight-h-10,y+24))+"px";
@@ -3308,6 +3311,7 @@ let rdTrkT=0;
 $("rd-pages").addEventListener("scroll",()=>{if(!rdRaf)rdRaf=requestAnimationFrame(()=>{rdRaf=0;updPage()});clearTimeout(rdTrkT);rdTrkT=setTimeout(rdTrack,160)},{passive:true});
 $("rd-back").addEventListener("click",closeReader);
 $("bm-set").addEventListener("click",e=>{e.stopPropagation();if(bmPend){const m=Object.assign({},bmPend);delete m.sel;delete m.ctx;setMark(m)}bmHide();try{getSelection().removeAllRanges()}catch(_){}});
+$("bm-fix").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(m&&window.BookFind)BookFind.fixWord(m.sel||m.w,m.ctx||"")});
 $("bm-dex").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(m&&m.w&&window.Dex)Dex.open(m.w,m.ctx||"")});
 $("bm-ask").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(!m||!window.BookFind)return;const t=(m.sel||m.w||"").trim();BookFind.open(window.Gemini&&Gemini.has()?(m.sel&&m.sel.split(/\s+/).length>2?`Explică-mi pasajul: „${t.slice(0,400)}”`:`Ce înseamnă „${t}” aici, în contextul cărții?`):t)});
 $("rd-find").addEventListener("click",()=>{if(window.BookFind)BookFind.open()});
