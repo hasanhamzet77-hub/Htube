@@ -13,15 +13,23 @@ const st=()=>{S.tts=S.tts||{};const T=S.tts;if(!T.rate)T.rate=1;if(!T.sty){T.sty
 const gem=()=>st().eng==="gem"&&window.Gemini&&Gemini.has();
 const loc=()=>st().eng==="loc"||!!(P&&P.forceLoc&&(st().eng==="gem"||st().eng==="cld"));
 const cld=()=>st().eng==="cld"&&!!Cloud.key()&&!(P&&P.forceLoc);
+const gxPrompt=()=>{const sty=(STY[st().sty]||STY.wise)[1];return "Citește în limba română textul următor, ca într-o carte audio, cu emoția și intonația potrivite conținutului."+(sty?" Vocea: "+sty:"")};
 const aud=()=>gem()||loc()||cld();
 // cum sună vocea de pe telefon pe fiecare stil: ritm (len), cât de grav (deep: o coborâm puțin), pauza dintre propoziții
 const LST={wise:{len:1.08,deep:.87,gap:.5,noise:.5},calm:{len:1.04,deep:.95,gap:.38,noise:.55},nat:{len:1,deep:1,gap:.3,noise:.6}};
 // ── Google Cloud Text-to-Speech, voci „Chirp 3 HD” (aceleași voci ca Gemini, în română): cheie separată, ținută doar pe telefon ──
-const Cloud=(()=>{const K="imp-gtts-key",U="imp-gtts-use";let voices=null;
+const Cloud=(()=>{const K="imp-gtts-key",U="imp-gtts-use",GX="imp-gtts-gx";let voices=null;
+  // modelele Gemini disponibile prin Cloud Text-to-Speech (cu instrucțiuni de stil și emoție); 3.1 e cel mai nou
+  const GM=["gemini-3.1-flash-tts-preview","gemini-2.5-flash-tts","gemini-2.5-pro-tts"];
+  let gx=null;try{gx=JSON.parse(localStorage.getItem(GX)||"null")}catch(_){}
+  const setGx=v=>{gx=v;try{localStorage.setItem(GX,JSON.stringify(v))}catch(_){}};
   const key=()=>{try{return localStorage.getItem(K)||""}catch(_){return ""}};
   const month=()=>new Date().toISOString().slice(0,7);
-  const used=()=>{try{const u=JSON.parse(localStorage.getItem(U)||"{}");return u.m===month()?u.c:0}catch(_){return 0}};
-  const add=n=>{try{localStorage.setItem(U,JSON.stringify({m:month(),c:used()+n}))}catch(_){}};
+  const rd=()=>{try{const u=JSON.parse(localStorage.getItem(U)||"{}");return u.m===month()?u:{m:month(),c:0,g:0,s:0}}catch(_){return {m:month(),c:0,g:0,s:0}}};
+  const used=()=>rd().c||0;
+  const add=(n,g,sec)=>{const u=rd();if(g){u.g=(u.g||0)+n;u.s=(u.s||0)+(sec||0)}else u.c=(u.c||0)+n;try{localStorage.setItem(U,JSON.stringify(u))}catch(_){}};
+  // cost estimat Gemini: 25 de „tokeni” audio pe secundă; 2.5 Flash = 10 $/milion, 3.1 Flash = 20 $/milion
+  const cost=()=>{const u=rd();return (u.s||0)*25/1e6*(gx&&gx.m&&/2\.5-flash/.test(gx.m)?10:20)};
   async function call(path,body){
     const r=await fetch("https://texttospeech.googleapis.com/v1/"+path,{method:body?"POST":"GET",headers:{"content-type":"application/json","x-goog-api-key":key()},body:body?JSON.stringify(body):undefined});
     if(!r.ok){let msg="";try{const j=await r.json();msg=(j.error&&j.error.message)||""}catch(_){}
@@ -31,11 +39,25 @@ const Cloud=(()=>{const K="imp-gtts-key",U="imp-gtts-use";let voices=null;
   async function name(v){
     const want="ro-RO-Chirp3-HD-"+v;if(!voices){try{voices=((await call("voices?languageCode=ro-RO")).voices||[]).map(x=>x.name)}catch(_){voices=[]}}
     return voices.includes(want)||!voices.length?want:(voices.find(n=>/Chirp3-HD/.test(n)&&n.endsWith(v))||voices.find(n=>/Chirp3-HD/.test(n))||want)}
-  async function synth(text,v){
-    const j=await call("text:synthesize",{input:{text},voice:{languageCode:"ro-RO",name:await name(v)},audioConfig:{audioEncoding:"MP3"}});
-    add(text.length);const bin=atob(j.audioContent||""),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-    if(!u.length)throw new Error("Google Cloud nu a trimis sunet.");return new Blob([u],{type:"audio/mpeg"})}
-  return {key,used,synth,save:k=>{try{localStorage.setItem(K,k.trim());voices=null}catch(_){}},remove:()=>{try{localStorage.removeItem(K)}catch(_){}}};
+  const blob=j=>{const bin=atob(j.audioContent||""),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    if(!u.length)throw new Error("Google Cloud nu a trimis sunet.");return new Blob([u],{type:"audio/mpeg"})};
+  async function chirp(text,v){const j=await call("text:synthesize",{input:{text},voice:{languageCode:"ro-RO",name:await name(v)},audioConfig:{audioEncoding:"MP3"}});add(text.length);return blob(j)}
+  // Gemini (expresiv): textul + instrucțiunea de stil; dacă cheia/proiectul nu are voie, ținem minte și citim cu Chirp HD
+  async function gemini(text,v,prompt){
+    const L=gx&&gx.m?[gx.m,...GM.filter(m=>m!==gx.m)]:GM;let last;
+    for(const m of L){
+      try{const j=await call("text:synthesize",{input:{prompt:prompt||"Citește următorul text în limba română, natural, cu emoția potrivită textului.",text},voice:{languageCode:"ro-RO",name:v,modelName:m},audioConfig:{audioEncoding:"MP3"}});
+        const b=blob(j);if(!gx||gx.m!==m)setGx({m,ok:1});add(text.length,1,text.length/15);return b}
+      catch(e){last=e;if(e.status===429)throw e;
+        if(e.status===401||e.status===403){setGx({ok:0,why:e.raw||e.message});throw e}
+        if(e.status===400||e.status===404)continue;throw e}
+    }
+    setGx({ok:0,why:last&&(last.raw||last.message)});throw last||new Error("Gemini nu e disponibil prin Google Cloud.")}
+  async function synth(text,v,expr,prompt){
+    if(expr&&!(gx&&gx.ok===0)){try{return await gemini(text,v,prompt)}catch(e){if(e.status===429)throw e;
+      if(window.toast&&!synth.told){synth.told=1;toast("Gemini expresiv nu merge cu această cheie; citesc cu Google HD simplu. Detalii în ⚙︎.")}}}
+    return chirp(text,v)}
+  return {key,used,synth,cost,gx:()=>gx,resetGx:()=>{setGx(null);synth.told=0},rd,save:k=>{try{localStorage.setItem(K,k.trim());voices=null;setGx(null);synth.told=0}catch(_){}},remove:()=>{try{localStorage.removeItem(K)}catch(_){}}};
 })();
 // ── motorul de pe telefon (piper-worker.js) ──
 const Local=(()=>{let w=null,seq=0,ok=null;const cb=new Map();
@@ -108,7 +130,7 @@ async function chunkAt(pos){
     if(s>=sents.length&&len+t.length>small){p++;s=0;break}
   }
   if(!txt.length)return null;
-  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${loc()?"loc":cld()?"c"+st().gv:st().gv}:${st().sty}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
+  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${loc()?"loc":cld()?"c"+(st().cx!==0?"x":"")+st().gv:st().gv}:${st().sty}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
 }
 // ── motorul Gemini: <audio> (merge și cu ecranul blocat, cu butoane pe ecranul de blocare) ──
 const BL=new Map();
@@ -121,7 +143,7 @@ function au(){if(audio)return audio;audio=new Audio();audio.setAttribute("playsi
   return audio}
 function gen(ch){
   if(BL.has(ch.key))return BL.get(ch.key);
-  const pr=(loc()?Local.synth(ch.text):cld()?Cloud.synth(ch.text,st().gv):Gemini.tts({text:ch.text,voice:st().gv,style:(STY[st().sty]||STY.wise)[1]})).then(b=>URL.createObjectURL(b));
+  const pr=(loc()?Local.synth(ch.text):cld()?Cloud.synth(ch.text,st().gv,st().cx!==0,gxPrompt()):Gemini.tts({text:ch.text,voice:st().gv,style:(STY[st().sty]||STY.wise)[1]})).then(b=>URL.createObjectURL(b));
   BL.set(ch.key,pr);pr.catch(()=>BL.delete(ch.key));
   if(BL.size>12){const k=BL.keys().next().value;const v=BL.get(k);BL.delete(k);v.then(u=>URL.revokeObjectURL(u)).catch(()=>{})}
   return pr;
@@ -255,7 +277,7 @@ function ui(){
   if(!P)return;const v=voice();
   const pg=$t("tt-pg"),sub=$t("tt-sub");
   if(pg)pg.textContent=`Pagina ${P.n} din ${P.R.doc.numPages}`;
-  if(sub)sub.textContent=P.wait||`${cld()?"Google HD · "+st().gv:loc()?"Pe telefon · Mihai · "+(STY[st().sty]||STY.wise)[0].replace(/^\S+ /,""):gem()?"Gemini · "+st().gv:(v?v.name:"voce iPhone")} · ${st().rate}×${P.end?` · ⏾ ${left()} min`:""}`;
+  if(sub)sub.textContent=P.wait||`${cld()?(st().cx!==0&&!(Cloud.gx()&&Cloud.gx().ok===0)?"Gemini expresiv · ":"Google HD · ")+st().gv:loc()?"Pe telefon · Mihai · "+(STY[st().sty]||STY.wise)[0].replace(/^\S+ /,""):gem()?"Gemini · "+st().gv:(v?v.name:"voce iPhone")} · ${st().rate}×${P.end?` · ⏾ ${left()} min`:""}`;
   const cp=$t("tc-pg");if(cp)cp.textContent=P.wait||`Pagina ${P.n} din ${P.R.doc.numPages}${P.end?` · se oprește în ${left()} min`:""}`;
   const cs=$t("tc-s");if(cs)cs.textContent=P.cur&&P.cur.text?P.cur.text.slice(0,180)+(P.cur.text.length>180?"…":""):"";
   if("mediaSession" in navigator)try{navigator.mediaSession.playbackState=pp?"playing":"paused"}catch(_){}
@@ -284,14 +306,18 @@ function drawVoices(){
 let sample=null;
 async function preview(name){
   if(st().eng==="loc"){if(!(await Local.has()))return;try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Local.synth("Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.");sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}catch(err){toast(err.message||"Nu pot reda mostra acum")}return}
-  if(st().eng==="cld"){if(!Cloud.key())return;try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Cloud.synth("Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.",name);sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}catch(err){toast(err.message)}return}
+  if(st().eng==="cld"){if(!Cloud.key())return;try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Cloud.synth("Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.",name,st().cx!==0,gxPrompt());sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}catch(err){toast(err.message)}return}
   if(!(window.Gemini&&Gemini.has()))return;
   try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Gemini.tts({text:"Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.",voice:name,style:(STY[st().sty]||STY.wise)[1]});sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}
   catch(err){toast(err.message||"Nu pot reda mostra acum")}
 }
 function cloudCard(){
   const k=Cloud.key(),u=Cloud.used();
-  if(k)return `<div class="bf-card"><p>✅ Cheia Google Cloud e pusă (…${e(k.slice(-4))}).</p><p class="note">Folosit luna asta de pe acest telefon: <b>${u.toLocaleString("ro-RO")}</b> din 1.000.000 caractere gratuite${u>900000?" — <b>aproape de limită!</b>":""}.</p><button class="btn ghost" data-ckr>Scoate cheia</button></div>`;
+  const g=Cloud.gx(),r=Cloud.rd();
+  if(k)return `<div class="bf-card"><p>✅ Cheia Google Cloud e pusă (…${e(k.slice(-4))}).</p>
+    ${g&&g.ok===0&&st().cx!==0?`<p class="note">⚠️ Gemini expresiv nu a mers cu această cheie: <i>${e(String(g.why||"").slice(0,160))}</i>. Citesc cu Google HD simplu. Atinge „🎭 Expresiv” ca să reîncerc.</p>`:g&&g.m?`<p class="note">🎭 Gemini expresiv merge (${e(g.m)}).</p>`:""}
+    <p class="note">Luna asta, de pe acest telefon: Gemini expresiv ≈ <b>${Math.round((r.s||0)/60)} min</b> citite (cost estimat ~${Cloud.cost().toFixed(2)} $, se scade din credit) · Google HD simplu: <b>${u.toLocaleString("ro-RO")}</b> din 1.000.000 caractere gratuite.</p>
+    <button class="btn ghost" data-ckr>Scoate cheia</button></div>`;
   return `<div class="bf-card tt-ck"><p><b>Voce ca Gemini, fără limita zilnică.</b> Ai nevoie de o cheie Google Cloud (o singură dată, ~5 minute):</p>
     <ol><li>Deschide <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">console.cloud.google.com/billing</a> și leagă un cont de facturare (card). Cu Google AI Pro poți activa creditele lunare la <a href="https://developers.google.com/program/my-benefits" target="_blank" rel="noopener">Google Developer Program</a>.</li>
     <li>Activează <a href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noopener">Cloud Text-to-Speech API</a> (butonul „Enable”).</li>
@@ -324,12 +350,13 @@ function settings(){
     ${T.eng==="cld"?cloudCard():""}
     ${T.eng==="loc"||T.eng==="gem"||T.eng==="cld"?`<div class="bf-card tt-loc" id="tt-loc"></div>`:""}
     ${T.eng==="gem"&&!(window.Gemini&&Gemini.has())?`<div class="bf-card">${Gemini.form("<p>Vocea Gemini are nevoie de cheia gratuită (aceeași ca la lupă).</p>")}</div>`:""}
-    ${T.eng==="gem"||T.eng==="loc"?`<div class="fa-h">Cum să sune</div><div class="tc-rate tt-rates">${Object.entries(STY).map(([k,[l]])=>`<button data-sty="${k}" aria-pressed="${T.sty===k}">${l}</button>`).join("")}</div>`:""}
+    ${T.eng==="cld"&&Cloud.key()?`<div class="fa-h">Cum citește</div><div class="tc-rate tt-rates"><button data-cx="1" aria-pressed="${T.cx!==0}">🎭 Expresiv · Gemini</button><button data-cx="0" aria-pressed="${T.cx===0}">🎙 Simplu · Chirp HD</button></div>`:""}
+    ${T.eng==="gem"||T.eng==="loc"||(T.eng==="cld"&&T.cx!==0)?`<div class="fa-h">Cum să sune</div><div class="tc-rate tt-rates">${Object.entries(STY).map(([k,[l]])=>`<button data-sty="${k}" aria-pressed="${T.sty===k}">${l}</button>`).join("")}</div>`:""}
     <div class="fa-h">Muzica de fundal cât citește vocea</div><div class="tc-rate tt-rates">${[[0,"Oprită"],[.08,"Foarte încet"],[.15,"Încet"],[.3,"Mai tare"]].map(([v,l])=>`<button data-dk="${v}" aria-pressed="${(S.music.duckLv!=null?S.music.duckLv:.15)===v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Viteza</div><div class="tc-rate tt-rates">${[.8,.9,1,1.15,1.3,1.5].map(r=>`<button data-rate="${r}" aria-pressed="${T.rate===r}">${r}×</button>`).join("")}</div>
     <div class="fa-h">Cronometru de somn</div><div class="tc-rate tt-rates">${[[0,"Fără"],[15,"15 min"],[30,"30 min"],[60,"60 min"]].map(([v,l])=>`<button data-sl="${v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Voci (atinge ca s-o asculți)</div><div class="tt-vs" id="tt-vs"></div>
-    <p class="note">${T.eng==="cld"?"Google HD folosește aceleași voci ca Gemini (Algenib, Charon…), citite în română, prin Google Cloud. Primul milion de caractere pe lună e gratuit (cam 15–20 de ore de citit); peste, Google taxează. Contorul de mai sus numără ce ai folosit de pe acest telefon.":T.eng==="loc"?"Vocea de pe telefon e o rețea neuronală care rulează chiar pe iPhone: fără limită, fără cont, merge și fără internet după descărcare, și cu ecranul blocat. Bătrânul înțelept = vocea Mihai, puțin mai gravă, mai rară, cu pauze mai lungi.":T.eng==="gem"?"Vocea Gemini se face pe serverele Google, câte o bucată de vreun minut, pregătită dinainte. Varianta gratuită are o limită pe zi; dacă ai descărcat vocea de pe telefon, când se atinge limita cititorul continuă singur cu ea.":"Vocea iPhone merge fără internet, dar în aplicațiile de pe ecranul principal uneori nu se aude. Pentru o voce mai bună: Setări → Accesibilitate → Conținut vorbit → Voci → Română → „Îmbunătățită”."}</p>
+    <p class="note">${T.eng==="cld"?"🎭 Expresiv = modelul Gemini (aceeași voce, cu emoție și intonație după text, urmează stilul ales); costă cam 1–2 $ pe oră de citit, din creditul Google Cloud. 🎙 Simplu = vocile Chirp HD: primul milion de caractere pe lună gratuit, citire curată dar mai plată.":T.eng==="loc"?"Vocea de pe telefon e o rețea neuronală care rulează chiar pe iPhone: fără limită, fără cont, merge și fără internet după descărcare, și cu ecranul blocat. Bătrânul înțelept = vocea Mihai, puțin mai gravă, mai rară, cu pauze mai lungi.":T.eng==="gem"?"Vocea Gemini se face pe serverele Google, câte o bucată de vreun minut, pregătită dinainte. Varianta gratuită are o limită pe zi; dacă ai descărcat vocea de pe telefon, când se atinge limita cititorul continuă singur cu ea.":"Vocea iPhone merge fără internet, dar în aplicațiile de pe ecranul principal uneori nu se aude. Pentru o voce mai bună: Setări → Accesibilitate → Conținut vorbit → Voci → Română → „Îmbunătățită”."}</p>
     <div class="hadd-b"><button class="btn" data-x>Gata</button></div></div>`;drawVoices();setTimeout(locCard,0);if(window.Gemini)Gemini.wire(m,()=>draw())};
   draw();document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
@@ -340,6 +367,7 @@ function settings(){
       Cloud.synth("Bună.",st().gv).then(b=>{toast("Cheia Google Cloud merge ✅");draw();if(P&&!P.playing){P.playing=true;wake(true);if(window.Music)Music.duck(true);go()}else{sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}})
       .catch(err=>{Cloud.remove();const mm=m.querySelector("#tt-cmsg");if(mm)mm.textContent="❌ "+err.message});return}
     if(ev.target.closest("[data-ckr]")){Cloud.remove();draw();return}
+    const cx=ev.target.closest("[data-cx]");if(cx){T.cx=+cx.dataset.cx;save();if(T.cx)Cloud.resetGx();const was=P&&P.playing;if(P){pauseAll();P.pos=P.cur&&P.cur.start||P.pos;P.cur=null}draw();ui();if(was){P.playing=true;wake(true);if(window.Music)Music.duck(true);go()}else preview(T.gv);return}
     if(ev.target.closest("[data-lrm]")){if(confirm("Ștergi vocea de pe telefon (~90 MB)? O poți descărca din nou oricând.")){Local.remove().then(()=>{toast("Vocea de pe telefon a fost ștearsă");locCard()})}return}
     const en=ev.target.closest("[data-eng]");if(en){const was=P&&P.playing;if(P){pauseAll();P.pos=P.cur&&P.cur.start||P.pos;P.cur=null;P.forceLoc=false}T.eng=en.dataset.eng;save();draw();ui();
       if(T.eng==="loc"){Local.has().then(ok=>{if(ok){if(was){P.playing=true;go()}else preview()}})}
