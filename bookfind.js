@@ -470,10 +470,14 @@ async function fixWord(raw,ctx,ci){
     ${ai&&ai.ok?`<p class="note">Gemini crede că „${e(tok)}” e scris corect aici.</p>`:""}${aiState==="err"?`<p class="note">Gemini nu a răspuns acum; alege din dicționar sau scrie-l tu.</p>`:""}
     <label class="dt-lab" style="margin-top:12px">Cuvântul corect<input id="fw-v" value="${e(val)}" autocomplete="off" autocapitalize="off" autocorrect="off"></label>
     <p class="note">Se schimbă peste tot unde apare „${e(tok)}” în carte. Pagina originală (modul „Aa”) rămâne neatinsă.</p>
-    <div class="hadd-b"><button class="btn ghost" data-x>Renunță</button><button class="btn" id="fw-ok">Înlocuiește</button></div></div>`};
+    <div class="hadd-b"><button class="btn ghost" data-x>Renunță</button><button class="btn" id="fw-ok">Înlocuiește</button></div><p class="fw-v">${e(window.RoFix&&RoFix.v||"")}·b5</p></div>`};
   draw();document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
   const relayout=()=>{IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}};
+  // schimbarea se vede imediat: înlocuim direct în paginile deja afișate (fără să reîncărcăm cartea)
+  const patch=(from,to)=>{if(RD!==R)return 0;let n=0;const esc=from.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),re=new RegExp(`(?<![\\p{L}])${esc}(?![\\p{L}])`,"giu");
+    document.querySelectorAll("#rd-pages .txp:not(.wait) p").forEach(pp=>{const tw=document.createTreeWalker(pp,NodeFilter.SHOW_TEXT);let nd;while((nd=tw.nextNode())){const nv=nd.data.replace(re,m0=>{n++;return m0[0]!==m0[0].toLowerCase()?to[0].toUpperCase()+to.slice(1):to});if(nv!==nd.data)nd.data=nv}});
+    IDX.delete(R.b.id);return n};
   m.addEventListener("input",ev=>{if(ev.target.id==="fw-v")val=ev.target.value.trim()});
   m.addEventListener("click",ev=>{
     if(ev.target===m||ev.target.closest("[data-x]")){shut();return}
@@ -489,11 +493,16 @@ async function fixWord(raw,ctx,ci){
         if(nxt&&lc.endsWith(L(nxt))&&lc.startsWith(L(run).slice(0,1))&&subseq(L(run+nxt),lc)){R.b.wrep=Object.assign({},R.b.wrep||{},{[t.slice(at,t.indexOf(nxt,at+run.length)+nxt.length)]:cc});delete R.b.wfix[base];delete R.b.wman[base]}
         else if(prv&&lc.startsWith(L(prv))&&subseq(L(prv+run),lc)){const st=t.lastIndexOf(prv,at);R.b.wrep=Object.assign({},R.b.wrep||{},{[t.slice(st,at+run.length)]:(prv[0]!==prv[0].toLowerCase()?c[0].toUpperCase()+c.slice(1):c)});delete R.b.wfix[base];delete R.b.wman[base]}
         else R.b.wrep=Object.assign({},R.b.wrep||{},{[run]:cc})}
-      R.b.wkeep=(R.b.wkeep||[]).filter(x=>x!==base);bk.put(R.b).catch(()=>{});shut();relayout();toast(`„${tok}” → „${c}” în toată cartea`)}
+      R.b.wkeep=(R.b.wkeep||[]).filter(x=>x!==base);bk.put(R.b).catch(()=>{});shut();
+      const key=Object.keys(R.b.wrep||{}).find(k=>R.b.wrep[k].toLowerCase()===c&&(k===run||k.startsWith(run)||k.endsWith(run)))||run||tok;
+      const n=patch(key,c);
+      // verificare: regula salvată chiar schimbă textul? (altfel spunem, ca să știm ce să reparăm)
+      const ok=(window.roFix?roFix(key,R.b.fix,R.b.wfix,R.b.wrep):key).toLowerCase()===c;
+      toast(ok?`„${tok}” → „${c}” în toată cartea${n?"":" (se vede la paginile următoare)"}`:`Corectura e salvată, dar nu s-a aplicat (cod ${window.RoFix&&RoFix.v||"?"}). Trimite-i lui Claude o captură.`)}
   });
   if(aiState==="load"){
     try{const r=await Gemini.json({system:"Ești corector pentru cărți românești extrase din PDF-uri sau scanate, unde unele cuvinte au litere lipsă (mai ales fi, fl, ti, tt, tf, ft), litere înlocuite sau diacritice lipsă. Răspunzi numai cu JSON.",
-      prompt:`Propoziția: «${sent||tok}»\nCuvântul «${tok}» pare stricat. Care e forma lui corectă în contextul ăsta? Răspunde JSON: {"c": "cuvântul corect, un singur cuvânt, cu diacritice", "ok": true dacă de fapt e deja corect}.`,max:300});
+      prompt:`Propoziția: «${sent||tok}»\nCuvântul «${tok}» pare stricat. Care e forma lui corectă în contextul ăsta? Păstrează forma gramaticală potrivită propoziției și pune toate diacriticele (ă, â, î, ș, ț). Răspunde JSON: {"c": "cuvântul corect, un singur cuvânt", "ok": true dacă de fapt e deja corect}.`,max:300});
       const o=Array.isArray(r)?r[0]:r;ai={c:String(o&&o.c||"").trim().toLowerCase(),ok:!!(o&&o.ok)};if(ai.c&&ai.c!==w&&/^[\p{L}-]+$/u.test(ai.c))val=ai.c;aiState="done"}
     catch(_){aiState="err"}
     if(m.isConnected){const keep=m.querySelector("#fw-v");if(keep&&keep.value.trim()&&keep.value.trim()!==(dict[0]||w))val=keep.value.trim();draw()}
