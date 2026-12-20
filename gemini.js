@@ -153,5 +153,30 @@ async function json({system,prompt,max,signal,fast}){
   }
   throw last||new Error("Niciun model Gemini disponibil acum.");
 }
-window.Gemini={has,chat,json,save,remove,form,wire,test,tail:()=>key().slice(-4)};
+// voce naturală (Gemini TTS): text → sunet (PCM 24 kHz), întors ca fișier WAV
+const TTSM=["gemini-3.8-flash-tts","gemini-3.8-flash-lite-tts","gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts"];
+let ttsOk=null;
+function wav(pcm,rate){const b=new ArrayBuffer(44+pcm.length),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,"RIFF");v.setUint32(4,36+pcm.length,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,pcm.length,true);
+  new Uint8Array(b,44).set(pcm);return new Blob([b],{type:"audio/wav"})}
+async function tts({text,voice,signal,lite}){
+  if(!has())throw new Error("Lipsește cheia Gemini.");
+  const L=ttsOk?[ttsOk,...TTSM.filter(m=>m!==ttsOk)]:lite?[TTSM[1],TTSM[0],...TTSM.slice(2)]:TTSM;let last;
+  for(const m of L){
+    const body=b=>JSON.stringify({contents:[{role:"user",parts:[{text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:b}});
+    const vc={voiceConfig:{prebuiltVoiceConfig:{voiceName:voice||"Charon"}}};
+    let r;try{r=await fetch(BASE+`models/${m}:generateContent`,{method:"POST",signal,headers:{"content-type":"application/json","x-goog-api-key":key()},body:body({...vc,languageCode:"ro-RO"})});
+      if(r.status===400){const t=await r.clone().text();if(/language/i.test(t))r=await fetch(BASE+`models/${m}:generateContent`,{method:"POST",signal,headers:{"content-type":"application/json","x-goog-api-key":key()},body:body(vc)})}}
+    catch(err){if(err.name==="AbortError")throw err;throw await diagnose(err)}
+    if(!r.ok){let msg="";try{const j=await r.json();msg=(j.error&&j.error.message)||""}catch(_){}last=errOf(r.status,msg);last.status=r.status;
+      if(r.status===404||(r.status===400&&/model|not supported|modalit/i.test(msg))||r.status>=500)continue;throw last}
+    const j=await r.json(),part=(((j.candidates||[])[0]||{}).content||{}).parts||[],d=part.find(p=>p.inlineData);
+    if(!d){last=new Error("Gemini nu a trimis sunet.");continue}
+    ttsOk=m;const bin=atob(d.inlineData.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const rate=+((/rate=(\d+)/.exec(d.inlineData.mimeType||"")||[])[1]||24000);
+    return /wav|mpeg|mp3|ogg/.test(d.inlineData.mimeType||"")?new Blob([u],{type:d.inlineData.mimeType}):wav(u,rate);
+  }
+  throw last||new Error("Vocea Gemini nu e disponibilă acum.");
+}
+window.Gemini={has,chat,json,tts,save,remove,form,wire,test,tail:()=>key().slice(-4)};
 })();
