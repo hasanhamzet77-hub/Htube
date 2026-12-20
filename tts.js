@@ -5,10 +5,13 @@
 const $t=id=>document.getElementById(id);
 const e=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 const SS=window.speechSynthesis;
-const st=()=>{S.tts=S.tts||{};const T=S.tts;if(!T.rate)T.rate=1;if(!T.gv)T.gv="Charon";if(!T.eng)T.eng=window.Gemini&&Gemini.has()?"gem":"ios";return T};
+// stilurile vocii Gemini
+const STY={wise:["🧙 Bătrân înțelept","Un bătrân înțelept, cu voce gravă, caldă și liniștită. Vorbește rar, cu pauze scurte de gândire, ca un mentor care împărtășește învățături de viață."],
+  calm:["📖 Narator calm","Narator de carte audio: calm, clar, cald, ritm moderat."],nat:["🎙 Natural",""]};
+const st=()=>{S.tts=S.tts||{};const T=S.tts;if(!T.rate)T.rate=1;if(!T.sty){T.sty="wise";if(!T.gvPick)T.gv="Algenib"}if(!T.gv)T.gv="Algenib";if(!T.eng)T.eng=window.Gemini&&Gemini.has()?"gem":"ios";return T};
 const gem=()=>st().eng==="gem"&&window.Gemini&&Gemini.has();
 // vocile Gemini (descrierile sunt ale Google)
-const GV=[["Charon","bărbat · calm, explicativ"],["Orus","bărbat · ferm"],["Iapetus","bărbat · clar"],["Algenib","bărbat · grav"],["Sadaltager","bărbat · cunoscător"],["Achird","bărbat · prietenos"],
+const GV=[["Algenib","bărbat · grav, răgușit (bătrân înțelept)"],["Charon","bărbat · calm, explicativ"],["Orus","bărbat · ferm"],["Iapetus","bărbat · clar"],["Sadaltager","bărbat · cunoscător"],["Achird","bărbat · prietenos"],
   ["Gacrux","femeie · matură"],["Sulafat","femeie · caldă"],["Vindemiatrix","femeie · blândă"],["Kore","femeie · fermă"],["Aoede","femeie · lejeră"],["Achernar","femeie · moale"]];
 let P=null;
 let voices=[];
@@ -56,7 +59,7 @@ async function chunkAt(pos){
     if(s>=sents.length&&len+t.length>500){p++;s=0;break}
   }
   if(!txt.length)return null;
-  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${st().gv}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
+  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${st().gv}:${st().sty}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
 }
 // ── motorul Gemini: <audio> (merge și cu ecranul blocat, cu butoane pe ecranul de blocare) ──
 const BL=new Map();
@@ -69,7 +72,7 @@ function au(){if(audio)return audio;audio=new Audio();audio.setAttribute("playsi
   return audio}
 function gen(ch){
   if(BL.has(ch.key))return BL.get(ch.key);
-  const pr=Gemini.tts({text:ch.text,voice:st().gv}).then(b=>URL.createObjectURL(b));
+  const pr=Gemini.tts({text:ch.text,voice:st().gv,style:(STY[st().sty]||STY.wise)[1]}).then(b=>URL.createObjectURL(b));
   BL.set(ch.key,pr);pr.catch(()=>BL.delete(ch.key));
   if(BL.size>12){const k=BL.keys().next().value;const v=BL.get(k);BL.delete(k);v.then(u=>URL.revokeObjectURL(u)).catch(()=>{})}
   return pr;
@@ -226,7 +229,7 @@ function drawVoices(){
 let sample=null;
 async function preview(name){
   if(!(window.Gemini&&Gemini.has()))return;
-  try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Gemini.tts({text:"Bună! Eu sunt vocea care îți va citi cartea. Hai să începem.",voice:name,lite:true});sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}
+  try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Gemini.tts({text:"Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.",voice:name,style:(STY[st().sty]||STY.wise)[1]});sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}
   catch(err){toast(err.message||"Nu pot reda mostra acum")}
 }
 function settings(){
@@ -234,6 +237,8 @@ function settings(){
   const draw=()=>{m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>🎧 Vocea cititorului</h3>
     <div class="tc-rate tt-rates tt-eng"><button data-eng="gem" aria-pressed="${T.eng==="gem"}">✨ Gemini · naturală</button><button data-eng="ios" aria-pressed="${T.eng==="ios"}">📱 iPhone · fără internet</button></div>
     ${T.eng==="gem"&&!(window.Gemini&&Gemini.has())?`<div class="bf-card">${Gemini.form("<p>Vocea Gemini are nevoie de cheia gratuită (aceeași ca la lupă).</p>")}</div>`:""}
+    ${T.eng==="gem"?`<div class="fa-h">Cum să sune</div><div class="tc-rate tt-rates">${Object.entries(STY).map(([k,[l]])=>`<button data-sty="${k}" aria-pressed="${T.sty===k}">${l}</button>`).join("")}</div>`:""}
+    <div class="fa-h">Muzica de fundal cât citește vocea</div><div class="tc-rate tt-rates">${[[0,"Oprită"],[.08,"Foarte încet"],[.15,"Încet"],[.3,"Mai tare"]].map(([v,l])=>`<button data-dk="${v}" aria-pressed="${(S.music.duckLv!=null?S.music.duckLv:.15)===v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Viteza</div><div class="tc-rate tt-rates">${[.8,.9,1,1.15,1.3,1.5].map(r=>`<button data-rate="${r}" aria-pressed="${T.rate===r}">${r}×</button>`).join("")}</div>
     <div class="fa-h">Cronometru de somn</div><div class="tc-rate tt-rates">${[[0,"Fără"],[15,"15 min"],[30,"30 min"],[60,"60 min"]].map(([v,l])=>`<button data-sl="${v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Voci (atinge ca s-o asculți)</div><div class="tt-vs" id="tt-vs"></div>
@@ -246,7 +251,10 @@ function settings(){
     const en=ev.target.closest("[data-eng]");if(en){const was=P&&P.playing;if(P){pauseAll();P.pos=P.cur&&P.cur.start||P.pos;P.cur=null}T.eng=en.dataset.eng;save();draw();ui();if(was&&(T.eng==="ios"||Gemini.has())){P.playing=true;go()}return}
     const r=ev.target.closest("[data-rate]");if(r){setRate(+r.dataset.rate);m.querySelectorAll("[data-rate]").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.rate===T.rate));return}
     const sl=ev.target.closest("[data-sl]");if(sl){sleep(+sl.dataset.sl);m.querySelectorAll("[data-sl]").forEach(x=>x.setAttribute("aria-pressed",x===sl));return}
-    const g=ev.target.closest("[data-gv]");if(g){T.gv=g.dataset.gv;save();drawVoices();
+    const sy=ev.target.closest("[data-sty]");if(sy){T.sty=sy.dataset.sty;save();m.querySelectorAll("[data-sty]").forEach(x=>x.setAttribute("aria-pressed",x===sy));
+      if(P&&P.playing&&gem()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);return}
+    const dk=ev.target.closest("[data-dk]");if(dk){S.music.duckLv=+dk.dataset.dk;save();m.querySelectorAll("[data-dk]").forEach(x=>x.setAttribute("aria-pressed",x===dk));if(window.Music&&P&&P.playing)Music.duck(true);return}
+    const g=ev.target.closest("[data-gv]");if(g){T.gv=g.dataset.gv;T.gvPick=1;save();drawVoices();
       if(P&&P.playing&&gem()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);ui();return}
     const vu=ev.target.closest("[data-vu]");if(vu){T.voice=vu.dataset.vu;save();drawVoices();
       if(P&&P.playing&&!gem()&&SS){P.tok++;SS.cancel();playIos()}

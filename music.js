@@ -98,7 +98,8 @@ function setupGain(){
     const src=ctx.createMediaElementSource(el);gain=ctx.createGain();gain.gain.value=0;src.connect(gain);gain.connect(ctx.destination);useGain=true;
   }catch(e){useGain=null}
 }
-function level(){return (GAIN[curScene]||.8)*S.music.vol*(duckVoice?.4:1)}
+// când vorbește vocea cititorului, muzica scade mult (S.music.duckLv: 0 = deloc, implicit 0,15)
+function level(){return (GAIN[curScene]||.8)*S.music.vol*(duckVoice?(S.music.duckLv!=null?S.music.duckLv:.15):1)}
 function setVol(v,ms){
   if(useGain){const t=ctx.currentTime;gain.gain.cancelScheduledValues(t);gain.gain.setValueAtTime(gain.gain.value,t);gain.gain.linearRampToValueAtTime(v,t+ms/1000)}
   else{try{el.volume=Math.max(0,Math.min(1,v))}catch(e){}}

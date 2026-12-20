@@ -159,22 +159,47 @@ let ttsOk=null;
 function wav(pcm,rate){const b=new ArrayBuffer(44+pcm.length),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
   w(0,"RIFF");v.setUint32(4,36+pcm.length,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,pcm.length,true);
   new Uint8Array(b,44).set(pcm);return new Blob([b],{type:"audio/wav"})}
-async function tts({text,voice,signal,lite}){
+// găsește sunetul (base64) oriunde în răspuns — formatul diferă între endpoint-uri
+function findAudio(o,d=0){if(!o||typeof o!=="object"||d>8)return null;
+  const mime=o.mimeType||o.mime_type||"";if(typeof o.data==="string"&&o.data.length>200&&(/audio/.test(mime)||o.type==="audio"))return {data:o.data,mime};
+  if(o.inlineData)return findAudio(o.inlineData,d+1);
+  for(const k in o){const r=findAudio(o[k],d+1);if(r)return r}return null}
+function toBlob(a){const bin=atob(a.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  if(/wav|mpeg|mp3|ogg|aac|mp4/.test(a.mime))return new Blob([u],{type:a.mime.split(";")[0]});
+  return wav(u,+((/rate=(\d+)/.exec(a.mime)||[])[1]||24000))}
+const hdr=()=>({"content-type":"application/json","x-goog-api-key":key()});
+let styleWay=null; // "ia" = interactions cu speech_metadata (modelele 3.8), "gc" = generateContent
+async function tts({text,voice,signal,lite,style}){
   if(!has())throw new Error("Lipsește cheia Gemini.");
-  const L=ttsOk?[ttsOk,...TTSM.filter(m=>m!==ttsOk)]:lite?[TTSM[1],TTSM[0],...TTSM.slice(2)]:TTSM;let last;
+  voice=voice||"Charon";let last;
+  // 1) cu stil (ex. „bătrân înțelept”): modelele 3.8 primesc stilul separat de text, prin endpoint-ul interactions
+  if(style&&styleWay!=="gc"){
+    for(const m of (lite?[TTSM[1],TTSM[0]]:[TTSM[0],TTSM[1]])){
+      let r;try{r=await fetch(BASE+"interactions",{method:"POST",signal,headers:hdr(),body:JSON.stringify({model:m,
+        input:[{type:"user_input",content:[{type:"text",text,annotations:[{type:"speech_metadata",style}]}]}],
+        response_format:{type:"audio"},generation_config:{speech_config:[{voice}]}})})}
+      catch(err){if(err.name==="AbortError")throw err;throw await diagnose(err)}
+      if(r.ok){const a=findAudio(await r.json().catch(()=>null));if(a){styleWay="ia";return toBlob(a)}continue}
+      let msg="";try{const j=await r.json();msg=(j.error&&j.error.message)||""}catch(_){}
+      if(r.status===429||r.status===401||r.status===403){const e=errOf(r.status,msg);e.status=r.status;throw e}
+      if(r.status>=500)continue;
+    }
+    if(styleWay!=="ia")styleWay="gc";
+  }
+  // 2) generateContent: la modelele vechi (3.1/2.5) stilul merge ca indicație în text; la 3.8 textul se citește exact
+  const L=ttsOk?[ttsOk,...TTSM.filter(m=>m!==ttsOk)]:lite?[TTSM[1],TTSM[0],...TTSM.slice(2)]:TTSM;
   for(const m of L){
-    const body=b=>JSON.stringify({contents:[{role:"user",parts:[{text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:b}});
-    const vc={voiceConfig:{prebuiltVoiceConfig:{voiceName:voice||"Charon"}}};
-    let r;try{r=await fetch(BASE+`models/${m}:generateContent`,{method:"POST",signal,headers:{"content-type":"application/json","x-goog-api-key":key()},body:body({...vc,languageCode:"ro-RO"})});
-      if(r.status===400){const t=await r.clone().text();if(/language/i.test(t))r=await fetch(BASE+`models/${m}:generateContent`,{method:"POST",signal,headers:{"content-type":"application/json","x-goog-api-key":key()},body:body(vc)})}}
+    const old=!/3\.8/.test(m),t=style&&old?`Citește în română, ${style.charAt(0).toLowerCase()+style.slice(1).replace(/\.$/,"")}:\n\n${text}`:text;
+    const body=b=>JSON.stringify({contents:[{role:"user",parts:[{text:t}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:b}});
+    const vc={voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}};
+    let r;try{r=await fetch(BASE+`models/${m}:generateContent`,{method:"POST",signal,headers:hdr(),body:body({...vc,languageCode:"ro-RO"})});
+      if(r.status===400){const t2=await r.clone().text();if(/language/i.test(t2))r=await fetch(BASE+`models/${m}:generateContent`,{method:"POST",signal,headers:hdr(),body:body(vc)})}}
     catch(err){if(err.name==="AbortError")throw err;throw await diagnose(err)}
     if(!r.ok){let msg="";try{const j=await r.json();msg=(j.error&&j.error.message)||""}catch(_){}last=errOf(r.status,msg);last.status=r.status;
       if(r.status===404||(r.status===400&&/model|not supported|modalit/i.test(msg))||r.status>=500)continue;throw last}
-    const j=await r.json(),part=(((j.candidates||[])[0]||{}).content||{}).parts||[],d=part.find(p=>p.inlineData);
-    if(!d){last=new Error("Gemini nu a trimis sunet.");continue}
-    ttsOk=m;const bin=atob(d.inlineData.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-    const rate=+((/rate=(\d+)/.exec(d.inlineData.mimeType||"")||[])[1]||24000);
-    return /wav|mpeg|mp3|ogg/.test(d.inlineData.mimeType||"")?new Blob([u],{type:d.inlineData.mimeType}):wav(u,rate);
+    const a=findAudio(await r.json());
+    if(!a){last=new Error("Gemini nu a trimis sunet.");continue}
+    ttsOk=m;return toBlob(a);
   }
   throw last||new Error("Vocea Gemini nu e disponibilă acum.");
 }
