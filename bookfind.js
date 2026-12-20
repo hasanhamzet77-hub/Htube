@@ -162,7 +162,7 @@ function home(){
   B.innerHTML=`<div class="bf-home">
     <div class="bf-sugs">${(ai?["Despre ce e cartea asta?","Explică-mi pe scurt pagina asta","Care sunt ideile principale până aici?","Ce sfaturi practice dă cartea?"]:[]).map(s=>`<button data-sug="${e(s)}">${e(s)}</button>`).join("")}</div>
     <p class="bf-hint">${ai?"Întreabă orice despre carte și primești răspunsul cu paginile de unde vine. Sau scrie un cuvânt ca să găsești toate locurile unde apare.":"Scrie un cuvânt sau o expresie și îți arăt toate locurile din carte unde apare. Atingi un rezultat și te duc acolo."}</p>
-    <button class="bf-fix" id="bf-words"><b>f_e</b><span>Cuvinte cu litere lipsă (de ex. „ie” în loc de „fie”)? Repară-le</span></button>
+    <button class="bf-fix" id="bf-words"><b>🔍</b><span>Scanner de cuvinte: găsește cuvintele fără sens din carte și le repară</span></button>
     <button class="bf-fix" id="bf-fix"><b>ă ș ț</b><span>Literele românești nu apar bine în carte? Repară-le</span></button>
     ${ai?`<p class="bf-fine">Răspunsurile vin de la Gemini (Google, gratuit) · cheia …${e(Gemini.tail())} <button id="bf-test">testează</button> · <button id="bf-keydel">șterge</button></p><p class="bf-fine" id="bf-tres" hidden></p>`:`<div class="bf-card"><b>Vrei și răspunsuri, ca de la Google?</b>${window.Gemini?Gemini.form("<p>Cu o cheie gratuită Gemini poți întreba orice despre carte („ce vrea să spună aici?”, „rezumă capitolul”) și primești răspunsul cu paginile din carte.</p>"):""}</div>`}</div>`;
   if(!ai&&window.Gemini)Gemini.wire(B,()=>home());
@@ -269,47 +269,68 @@ function banner(txt,go,no){
   setTimeout(kill,14000);
 }
 // ── reparatorul de cuvinte: află ce literă lipsește, arată exemple, repară toată cartea ──
+// ── SCANNERUL DE CUVINTE: găsește cuvintele fără sens, propune cele mai apropiate cuvinte, le înlocuiește în toată cartea ──
 async function wordSheet(){
   if(!RD||!window.RoFix)return;const R=RD;close();
   const m=document.createElement("div");m.className="gsheet rofx wfx";
-  m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>Cuvinte cu litere lipsă</h3><div id="wf-b"><p class="note" id="wf-p">Citesc cartea și o compar cu dicționarul…</p></div></div>`;
+  m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>🔍 Scanner de cuvinte</h3><div id="wf-b"><p class="note" id="wf-p">Citesc cartea…</p><div class="sc-pb"><i id="wf-bar"></i></div></div></div>`;
   document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
-  m.addEventListener("click",ev=>{if(ev.target===m||ev.target.closest("[data-x]"))shut()});
+  const prog=(t,f)=>{const p=m.querySelector("#wf-p"),b=m.querySelector("#wf-bar");if(p)p.textContent=t;if(b)b.style.width=Math.round(f*100)+"%"};
   let D,I;
-  try{[D,I]=await Promise.all([RoFix.dict(),index((n,N)=>{const p=m.querySelector("#wf-p");if(p)p.textContent=`Citesc cartea… ${n}/${N}`})])}
-  catch(err){m.querySelector("#wf-b").innerHTML=`<p class="note">Nu am putut pregăti verificarea${navigator.onLine===false?" (prima dată are nevoie de internet pentru dicționar)":""}.</p><div class="hadd-b"><button class="btn ghost" data-x>Închide</button></div>`;return}
+  try{[D,I]=await Promise.all([RoFix.dict(),index((n,N)=>prog(`Citesc cartea… pagina ${n} din ${N}`,n/N*.5))])}
+  catch(err){m.querySelector("#wf-b").innerHTML=`<p class="note">Nu am putut pregăti scanarea${navigator.onLine===false?" (prima dată are nevoie de internet pentru dicționar)":""}.</p><div class="hadd-b"><button class="btn ghost" data-x>Închide</button></div>`;wireX();return}
   if(RD!==R)return;
-  const texts=I.pages.flatMap(p=>p.paras),A=RoFix.analyze(texts,D);
-  const auto=RoFix.choose(A),top=[...new Set([...auto,...A.letters.filter(x=>x.n>=8).slice(0,8).map(x=>x.k)])].slice(0,9).map(k=>A.letters.find(x=>x.k===k)).filter(Boolean);
-  const sel=new Set(auto),off=new Set();
+  const texts=I.pages.flatMap(p=>p.paras),keep=R.b.wkeep||[];
+  prog("Caut cuvintele fără sens…",.55);
+  const S=await RoFix.scan(texts,D,keep,(i,N)=>prog(`Verific cuvintele… ${i} din ${N}`,.55+.45*i/Math.max(1,N)));
+  // literele lipsă des (ligaturi) prind și cuvintele scurte („ie” → „fie”), pe care scannerul singur nu le vede
+  const A=RoFix.analyze(texts,D),keys=RoFix.choose(A),P=keys.length?RoFix.plan(A,D,keys):[];
+  if(RD!==R||!m.isConnected)return;
+  const sure=new Map();P.forEach(x=>sure.set(x.w,{w:x.w,c:x.c,n:x.n}));S.rows.forEach(r=>{if(r.auto&&!sure.has(r.w))sure.set(r.w,{w:r.w,c:r.auto,n:r.n})});
+  const SURE=[...sure.values()].sort((a,b)=>b.n-a.n),REV=S.rows.filter(r=>!sure.has(r.w)&&!r.orto),ORTO=S.rows.filter(r=>r.orto&&!sure.has(r.w));
+  const off=new Set(),pick=new Map(),leave=new Set();let tab=SURE.length?"sure":"rev",modern=false,showN=60;
   const had=Object.keys(R.b.wfix||{}).length;
+  const count=()=>SURE.filter(x=>!off.has(x.w)).reduce((a,x)=>a+x.n,0)+[...pick.keys()].reduce((a,w)=>a+(S.rows.find(r=>r.w===w)||{n:0}).n,0)+(modern?ORTO.reduce((a,r)=>a+r.n,0):0);
+  const ctxH=c=>e(c).replace(/⟨(.*?)⟩/,"<mark>$1</mark>");
   const draw=()=>{
-    const P=RoFix.plan(A,D,[...sel]).filter(x=>!off.has(x.w)),occ=P.reduce((a,x)=>a+x.n,0);
-    const hl=(x)=>{const i=[...Array(x.c.length+1).keys()].find(i=>x.c.slice(0,i)+x.c.slice(i+x.k.length)===x.w&&x.c.slice(i,i+x.k.length)===x.k);return i==null?e(x.c):e(x.c.slice(0,i))+`<u>${e(x.k)}</u>`+e(x.c.slice(i+x.k.length))};
+    const n=count();
     m.querySelector("#wf-b").innerHTML=`
-      <p class="note">${A.unkN?`Din ${A.total.toLocaleString("ro-RO")} de cuvinte, ${A.unkN.toLocaleString("ro-RO")} nu sunt în dicționar.`:"Nu am găsit cuvinte necunoscute."}${had?` Ai deja ${had} cuvinte reparate în cartea asta.`:""}</p>
-      ${top.length?`<div class="fa-h">Ce literă lipsește? (alese automat, le poți schimba)</div><div class="wf-ls">${top.map(x=>`<button data-wk="${e(x.k)}" aria-pressed="${sel.has(x.k)}"><b>${e(x.k)}</b><small>${x.n.toLocaleString("ro-RO")}×</small></button>`).join("")}</div>`:""}
-      ${P.length?`<div class="fa-h">Se vor repara ${occ.toLocaleString("ro-RO")} cuvinte (${P.length} forme) · atinge unul ca să-l lași cum e</div>
-        <div class="wf-list">${P.slice(0,60).map(x=>`<button data-ww="${e(x.w)}"><s>${e(x.w)}</s> → <b>${hl(x)}</b><small>${x.n}×</small></button>`).join("")}${P.length>60?`<p class="note">…și încă ${P.length-60}</p>`:""}</div>`:sel.size?`<p class="note">Nimic de reparat cu literele alese.</p>`:""}
-      ${off.size?`<p class="note">Lași neschimbate: ${[...off].map(e).join(", ")}</p>`:""}
-      <div class="hadd-b">${had?`<button class="btn ghost" id="wf-undo">Scoate reparațiile</button>`:`<button class="btn ghost" data-x>Închide</button>`}${P.length?`<button class="btn" id="wf-ok">Repară</button>`:""}</div>
-      <p class="note">Folosesc un dicționar românesc: unde lipsește litera aleasă și cuvântul corect există, îl completez. Pagina originală (modul „Aa”) rămâne neatinsă.</p>`;
+      <div class="sc-sum"><div><b>${S.total.toLocaleString("ro-RO")}</b><small>cuvinte</small></div><div><b>${S.unk.toLocaleString("ro-RO")}</b><small>fără sens</small></div><div><b>${SURE.length}</b><small>sigure</small></div></div>
+      ${had?`<p class="note">Ai deja ${had} forme reparate în cartea asta (nu mai apar aici).</p>`:""}
+      <div class="sc-tabs">${[["sure",`Sigure · ${SURE.length}`],["rev",`De ales · ${REV.length}`],["orto",`Scriere veche · ${ORTO.length}`],["names",`Nume · ${S.names.length}`]].filter(([k])=>k!=="orto"||ORTO.length).map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join("")}</div>
+      <div class="sc-list">${tab==="sure"?(SURE.length?`<p class="note">Le repar pe toate. Atinge una ca s-o lași cum e.</p>`+SURE.slice(0,showN).map(x=>`<button class="sc-r${off.has(x.w)?" off":""}" data-off="${e(x.w)}"><s>${e(x.w)}</s> → <b>${e(x.c)}</b><small>${x.n}×</small></button>`).join(""):`<p class="note">Nimic sigur de reparat. 👌</p>`)
+        :tab==="rev"?(REV.length?`<p class="note">Alege cuvântul corect sau lasă-l. Ce nu atingi rămâne neschimbat.</p>`+REV.slice(0,showN).map(r=>`<div class="sc-q${leave.has(r.w)?" off":""}"><div class="sc-qh"><b>${e(r.w)}</b><small>${r.n}×</small></div>${r.ctx?`<p>${ctxH(r.ctx)}</p>`:""}
+            <div class="sc-c">${r.C.slice(0,3).map(c=>`<button data-pk="${e(r.w)}" data-c="${e(c.c)}" aria-pressed="${pick.get(r.w)===c.c}">${e(c.c)}</button>`).join("")}<button data-own="${e(r.w)}" aria-label="Scriu eu">✎</button><button data-lv="${e(r.w)}" aria-pressed="${leave.has(r.w)}">Lasă</button></div></div>`).join(""):`<p class="note">Nimic de ales.</p>`)
+        :tab==="orto"?`<label class="sc-mod"><input type="checkbox" id="sc-mod" ${modern?"checked":""}> Modernizează scrierea (î → â, sînt → sunt)</label><p class="note">Cartea folosește scrierea dinainte de 1993. Nu e o greșeală, dar dacă vrei, o aduc la forma de azi.</p>`+ORTO.slice(0,showN).map(r=>`<div class="sc-r ro"><s>${e(r.w)}</s> → <b>${e(r.orto)}</b><small>${r.n}×</small></div>`).join("")
+        :`<p class="note">Cuvinte scrise mereu cu literă mare sau fără nimic apropiat în dicționar: nume, termeni străini. Le las cum sunt.</p><p class="sc-names">${S.names.slice(0,200).map(x=>e(x.w)).join(", ")}</p>`}
+        ${(tab==="sure"?SURE:tab==="rev"?REV:tab==="orto"?ORTO:[]).length>showN?`<button class="bf-more" id="sc-more">Arată mai multe</button>`:""}</div>
+      <div class="hadd-b sc-go">${had?`<button class="btn ghost" id="wf-undo">Scoate tot</button>`:`<button class="btn ghost" data-x>Închide</button>`}<button class="btn" id="wf-ok"${n?"":" disabled"}>Repară ${n.toLocaleString("ro-RO")} cuvinte</button></div>`;
   };
-  draw();
-  m.addEventListener("click",ev=>{
-    const k=ev.target.closest("[data-wk]");if(k){const v=k.dataset.wk;sel.has(v)?sel.delete(v):sel.add(v);draw();return}
-    const w=ev.target.closest("[data-ww]");if(w){off.add(w.dataset.ww);draw();return}
-    if(ev.target.closest("#wf-undo")){R.b.wfix=null;R.b.wAsk=1;save2();shut();toast("Reparațiile au fost scoase");return}
-    if(ev.target.closest("#wf-ok")){const P=RoFix.plan(A,D,[...sel]).filter(x=>!off.has(x.w));const map=Object.assign({},R.b.wfix||{});P.forEach(x=>{map[x.w]=x.c});
-      R.b.wfix=map;R.b.wAsk=1;save2();shut();toast(`Am reparat ${P.reduce((a,x)=>a+x.n,0).toLocaleString("ro-RO")} cuvinte`)}
-  });
+  draw();wireX();
+  function wireX(){m.onclick=ev=>{
+    if(ev.target===m||ev.target.closest("[data-x]")){shut();return}
+    const t=ev.target.closest("[data-tab]");if(t){tab=t.dataset.tab;showN=60;draw();return}
+    if(ev.target.closest("#sc-more")){showN+=100;draw();return}
+    const o=ev.target.closest("[data-off]");if(o){const w=o.dataset.off;off.has(w)?off.delete(w):off.add(w);draw();return}
+    const pk=ev.target.closest("[data-pk]");if(pk){const w=pk.dataset.pk;pick.get(w)===pk.dataset.c?pick.delete(w):pick.set(w,pk.dataset.c);leave.delete(w);draw();return}
+    const lv=ev.target.closest("[data-lv]");if(lv){const w=lv.dataset.lv;leave.has(w)?leave.delete(w):(leave.add(w),pick.delete(w));draw();return}
+    const ow=ev.target.closest("[data-own]");if(ow){const w=ow.dataset.own,v=prompt(`Cu ce înlocuiesc „${w}”?`,pick.get(w)||"");if(v&&v.trim()){pick.set(w,v.trim().toLowerCase());leave.delete(w);draw()}return}
+    if(ev.target.closest("#wf-undo")){if(!confirm("Scot toate reparațiile de cuvinte din cartea asta?"))return;R.b.wfix=null;R.b.wkeep=[];save2();shut();toast("Reparațiile au fost scoase");return}
+    if(ev.target.closest("#wf-ok")){
+      const map=Object.assign({},R.b.wfix||{});let n=0;
+      SURE.forEach(x=>{if(!off.has(x.w)){map[x.w]=x.c;n+=x.n}});
+      pick.forEach((c,w)=>{map[w]=c;n+=(S.rows.find(r=>r.w===w)||{n:0}).n});
+      if(modern)ORTO.forEach(r=>{map[r.w]=r.orto;n+=r.n});
+      R.b.wfix=map;R.b.wkeep=[...new Set([...(R.b.wkeep||[]),...off,...leave])];R.b.wAsk=1;save2();shut();toast(`Am reparat ${n.toLocaleString("ro-RO")} cuvinte`)}
+  };
+  m.onchange=ev=>{if(ev.target.id==="sc-mod"){modern=ev.target.checked;draw()}}}
   function save2(){bk.put(R.b).catch(()=>{});IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}}
 }
 // ── reparare automată, în fundal, la prima deschidere a cărții ──
 // 1) semne ciudate în cuvinte (ligaturi fără literă) → înlocuirea care dă cuvinte românești
 // 2) litere care lipsesc din multe cuvinte des folosite (de ex. „fi”, „fl”, „f”) → completate din dicționar
-const AUTOV=3;   // crește când se îmbunătățește detecția, ca să verifice din nou cărțile deja deschise
+const AUTOV=4;   // crește când se îmbunătățește detecția, ca să verifice din nou cărțile deja deschise
 async function autoRepair(){
   const R=RD;if(!R||!window.RoFix||(R.b.wAuto||0)>=AUTOV)return;
   let D,I;try{[D,I]=await Promise.all([RoFix.dict(),index()])}catch(_){return}
@@ -321,12 +342,15 @@ async function autoRepair(){
   for(const [ch,o] of Object.entries(RoFix.odd(texts))){if(o.n<5||fx[ch]!=null)continue;const g=RoFix.guessChar(ch,texts,D);if(g){fx[ch]=g.to;odd.push(g.to||"∅")}}
   if(odd.length){const nw=Object.keys(fx).filter(k=>!(R.b.fix||{})[k]);texts=texts.map(t=>{for(const k of nw)t=t.split(k).join(fx[k]);return RoFix.auto(t)})}
   const A=RoFix.analyze(texts,D),keys=RoFix.choose(A);let n=0,map=null;
-  if(keys.length){const P=RoFix.plan(A,D,keys);n=P.reduce((a,x)=>a+x.n,0);if(n){map=Object.assign({},R.b.wfix||{});P.forEach(x=>{map[x.w]=x.c})}}
+  const add={};if(keys.length)RoFix.plan(A,D,keys).forEach(x=>{add[x.w]=x.c;n+=x.n});
+  try{const S=await RoFix.scan(texts,D,R.b.wkeep||[]);S.rows.forEach(r=>{if(r.auto&&!add[r.w]){add[r.w]=r.auto;n+=r.n}})}catch(_){}
+  if(RD!==R)return;
+  if(n)map=Object.assign({},R.b.wfix||{},add);
   if(odd.length)R.b.fix=fx;if(map)R.b.wfix=map;
   done();
   if(!odd.length&&!map)return;
   IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}
-  const msg=map?`Am reparat automat ${n.toLocaleString("ro-RO")} cuvinte cu litere lipsă (${keys.join(", ")})`:`Am reparat automat literele stricate din carte`;
+  const msg=map?`Am reparat automat ${n.toLocaleString("ro-RO")} cuvinte${keys.length?` (lipseau: ${keys.join(", ")})`:""}`:`Am reparat automat literele stricate din carte`;
   let u=document.querySelector(".fd-undo");if(u)u.remove();u=document.createElement("div");u.className="fd-undo";u.innerHTML=`<span>${e(msg)}</span><button>Vezi</button>`;
   document.body.appendChild(u);u.querySelector("button").onclick=()=>{u.remove();wordSheet()};setTimeout(()=>u&&u.remove(),8000);
 }

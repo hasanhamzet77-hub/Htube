@@ -39,7 +39,7 @@ function fix(s,map,wmap){
 // înlocuiri cuvânt cu cuvânt, păstrând literele mari
 const caseAs=(tok,r)=>tok.length>1&&tok===tok.toUpperCase()?r.toUpperCase():tok[0]!==tok[0].toLowerCase()?r[0].toUpperCase()+r.slice(1):r;
 // cuvintele scurte lipite cu cratimă („i-a”, „s-a”, „n-am”) nu se ating
-const clitic=(t,i,len)=>len<=2&&(t[i+len]==="-"||t[i-1]==="-");
+const clitic=(t,i,len)=>t[i+len]==="-"||t[i-1]==="-";     // „dintr-o”, „spunându-și”, „i-a”: părți de cuvinte legate, nu se ating
 function words(t,wmap){return t.replace(/\p{L}+/gu,(tok,i)=>{const r=wmap[tok.toLowerCase()];if(!r||clitic(t,i,tok.length))return tok;
   let o=caseAs(tok,r);const before=t.slice(0,i).trimEnd();if(o[0]===o[0].toLowerCase()&&(!before||/[.!?…„"»—]$/.test(before)))o=o[0].toUpperCase()+o.slice(1);return o})}
 let DICT=null;
@@ -51,18 +51,21 @@ async function dict(){
   DICT=m;return m;
 }
 // ligaturile tipografice care se pierd des din PDF-uri: fi, fl, ff, ti, tt, tf, ft…
+// dicționarul are ~140.000 de forme; primele 45.000 (cele mai folosite) sunt „sigur corecte”,
+// restul contează ca reale doar dacă nu există un cuvânt foarte apropiat de 20 de ori mai des întâlnit
+const CORE=45000;
 const ALPHA=[..."abcdefghijklmnopqrstuvwxyzăâîșț"],PAIRS=["fi","fl","ff","ft","ffi","ffl","ti","tt","tf","tti","tz","th","ct","st","fj","fb","fh","fk"],PSET=new Set(PAIRS);
 // caută ce literă lipsește de obicei din cuvintele necunoscute ale cărții
 function analyze(texts,D){
   const cnt=new Map();
   for(const t0 of texts){const t=String(t0);for(const m of t.matchAll(/\p{L}+/gu)){const w=m[0].toLowerCase();if(w.length>24||clitic(t,m.index,w.length))continue;cnt.set(w,(cnt.get(w)||0)+1)}}
   const total=[...cnt.values()].reduce((a,b)=>a+b,0);
-  const unk=[...cnt.entries()].filter(([w])=>w.length>1&&!D.has(w)&&!/\d/.test(w));
+  const unk=[...cnt.entries()].filter(([w])=>w.length>1&&(!D.has(w)||D.get(w)>=CORE)&&!/\d/.test(w));
   const by=new Map();         // literă → [{w,c,n}]
   for(const [w,n] of unk){
-    const best=new Map();
+    const best=new Map(),rw=D.has(w)?D.get(w):1e9;
     for(const ins of [...ALPHA,...PAIRS])for(let i=0;i<=w.length;i++){const c=w.slice(0,i)+ins+w.slice(i),r=D.get(c);
-      if(r!=null&&(!best.has(ins)||r<best.get(ins).r))best.set(ins,{c,r})}
+      if(r!=null&&r*20<rw&&(!best.has(ins)||r<best.get(ins).r))best.set(ins,{c,r})}
     for(const [ins,{c,r}] of best){if(!by.has(ins))by.set(ins,[]);by.get(ins).push({w,c,n,r})}
   }
   const unkN=unk.reduce((a,[,n])=>a+n,0);
@@ -95,6 +98,50 @@ function guessChar(ch,texts,D){
   const N=[...toks.values()].reduce((a,b)=>a+b,0);if(N<5)return null;
   const sc=CANDS.map(c=>({c,s:[...toks].reduce((a,[w,n])=>a+(D.has(w.split(ch).join(c))?n:0),0)})).sort((a,b)=>b.s-a.s);
   return sc[0].s>=N*.6&&sc[0].s>=1.5*(sc[1].s||0)+1?{to:sc[0].c,hit:sc[0].s/N}:null;
+}
+// ── SCANNERUL: găsește cuvintele fără sens și caută cele mai apropiate cuvinte românești ──
+// tipuri de reparații, de la cele mai sigure la cele mai nesigure
+const TPEN={dia:0,orto:.2,lig:.4,ins:1.6,del:2.2,tra:2.2,sub:2.6,ins2:3.2};
+const OLD={"sînt":"sunt","sîntem":"suntem","sînteți":"sunteți","sîntеti":"sunteți"};
+const DIA={a:["ă","â"],i:["î"],s:["ș"],t:["ț"]};
+function gen(w,D){
+  const out=new Map(),add=(c,t)=>{if(c===w||!D.has(c))return;const r=D.get(c),o=out.get(c);if(!o||TPEN[t]<TPEN[o.t])out.set(c,{c,r,t})};
+  // diacritice lipsă: sa → să, inca → încă, stiu → știu
+  const pos=[...w].map((ch,i)=>DIA[ch]?i:-1).filter(i=>i>=0).slice(0,7);
+  const rec=(i,cur)=>{if(i===pos.length){add(cur,"dia");return}const p=pos[i];rec(i+1,cur);for(const d of DIA[w[p]])rec(i+1,cur.slice(0,p)+d+cur.slice(p+1))};
+  rec(0,w);
+  // scrierea veche: î în interiorul cuvântului → â (vîntul → vântul), sînt → sunt
+  if(OLD[w])add(OLD[w],"orto");else if(/.î./.test(w))add(w[0]+w.slice(1,-1).replace(/î/g,"â")+w.slice(-1),"orto");
+  for(let i=0;i<=w.length;i++){
+    for(const L of PAIRS)add(w.slice(0,i)+L+w.slice(i),"lig");
+    for(const L of ALPHA)add(w.slice(0,i)+L+w.slice(i),"ins");
+    if(i<w.length){add(w.slice(0,i)+w.slice(i+1),"del");for(const L of ALPHA)if(L!==w[i])add(w.slice(0,i)+L+w.slice(i+1),"sub");
+      if(i<w.length-1)add(w.slice(0,i)+w[i+1]+w[i]+w.slice(i+2),"tra")}
+  }
+  // două litere lipsă una lângă alta (doar la cuvinte mai lungi, unde nu s-a găsit nimic aproape)
+  if(!out.size&&w.length>=5)for(let i=0;i<=w.length;i++)for(const A of ALPHA)for(const B of ALPHA)add(w.slice(0,i)+A+B+w.slice(i),"ins2");
+  return [...out.values()].map(x=>({...x,s:Math.log(x.r+50)+TPEN[x.t]*2})).sort((a,b)=>a.s-b.s);
+}
+async function scan(texts,D,keep,onProg){
+  const cnt=new Map(),cap=new Map(),ctx=new Map();
+  texts.forEach((t0,k)=>{const t=String(t0);for(const m of t.matchAll(/\p{L}+/gu)){const tok=m[0],w=tok.toLowerCase();if(w.length>24||clitic(t,m.index,w.length))continue;
+    cnt.set(w,(cnt.get(w)||0)+1);
+    const before=t.slice(0,m.index).trimEnd(),start=!before||/[.!?…„"»—:]$/.test(before);
+    if(!start&&tok[0]!==w[0])cap.set(w,(cap.get(w)||0)+1);
+    if(!ctx.has(w)&&!(D.get(w)<CORE))ctx.set(w,(m.index>30?"…":"")+t.slice(Math.max(0,m.index-30),m.index)+"⟨"+tok+"⟩"+t.slice(m.index+tok.length,m.index+tok.length+30)+"…")}});
+  const total=[...cnt.values()].reduce((a,b)=>a+b,0),rows=[],names=[];
+  const U=[...cnt.entries()].filter(([w])=>w.length>=2&&(!D.has(w)||D.get(w)>=CORE)&&!/\d/.test(w)&&!(keep&&keep.includes(w)));
+  for(let i=0;i<U.length;i++){const [w,n]=U[i];
+    if(i%150===0){onProg&&onProg(i,U.length);await new Promise(r=>setTimeout(r,0))}     // lăsăm ecranul să respire
+    if((cap.get(w)||0)/n>.6){names.push({w,n});continue}       // scris mereu cu literă mare: nume propriu, îl lăsăm
+    const rw=D.has(w)?D.get(w):1e9,C=gen(w,D).filter(x=>x.r*20<rw).slice(0,4);if(!C.length){names.push({w,n,none:1});continue}
+    const b=C[0],gap=C[1]?C[1].s-b.s:9;
+    // sigur = diacritice, ligaturi sau o literă lipsă la un cuvânt lung; restul (litere schimbate/în plus) le alegi tu
+    const sure=b.r<30000&&((b.t==="dia"||b.t==="lig")&&gap>=1||b.t==="ins"&&w.length>=4&&gap>=1.5);
+    rows.push({w,n,C,auto:sure?b.c:null,orto:b.t==="orto"?b.c:null,ctx:ctx.get(w)||""});
+  }
+  rows.sort((a,b)=>b.n-a.n);
+  return {rows,names,total,unk:U.reduce((a,[,n])=>a+n,0)};
 }
 // cât de „stricat” pare un text: partea de cuvinte (cu literă mică) care nu sunt în dicționar
 function badRatio(texts,D){let t=0,b=0;for(const s of texts)for(const tok of String(s).match(/\p{L}{2,}/gu)||[]){if(tok[0]!==tok[0].toLowerCase())continue;t++;if(!D.has(tok))b++}return t>40?b/t:0}
@@ -140,5 +187,5 @@ function sheet({paras,map,onSave}){
   });
 }
 window.roFix=fix;
-window.RoFix={fix,auto,odd,sheet,dict,analyze,plan,badRatio,words,choose,guessChar};
+window.RoFix={fix,auto,odd,sheet,dict,analyze,plan,badRatio,words,choose,guessChar,scan,gen};
 })();
