@@ -11,10 +11,32 @@ const STY={wise:["🧙 Bătrân înțelept","Un bătrân înțelept, cu voce gra
   calm:["📖 Narator calm","Narator de carte audio: calm, clar, cald, ritm moderat."],nat:["🎙 Natural",""]};
 const st=()=>{S.tts=S.tts||{};const T=S.tts;if(!T.rate)T.rate=1;if(!T.sty){T.sty="wise";if(!T.gvPick)T.gv="Algenib"}if(!T.gv)T.gv="Algenib";if(!T.eng)T.eng=window.Gemini&&Gemini.has()?"gem":"ios";return T};
 const gem=()=>st().eng==="gem"&&window.Gemini&&Gemini.has();
-const loc=()=>st().eng==="loc"||!!(P&&P.forceLoc&&st().eng==="gem");
-const aud=()=>gem()||loc();
+const loc=()=>st().eng==="loc"||!!(P&&P.forceLoc&&(st().eng==="gem"||st().eng==="cld"));
+const cld=()=>st().eng==="cld"&&!!Cloud.key()&&!(P&&P.forceLoc);
+const aud=()=>gem()||loc()||cld();
 // cum sună vocea de pe telefon pe fiecare stil: ritm (len), cât de grav (deep: o coborâm puțin), pauza dintre propoziții
 const LST={wise:{len:1.08,deep:.87,gap:.5,noise:.5},calm:{len:1.04,deep:.95,gap:.38,noise:.55},nat:{len:1,deep:1,gap:.3,noise:.6}};
+// ── Google Cloud Text-to-Speech, voci „Chirp 3 HD” (aceleași voci ca Gemini, în română): cheie separată, ținută doar pe telefon ──
+const Cloud=(()=>{const K="imp-gtts-key",U="imp-gtts-use";let voices=null;
+  const key=()=>{try{return localStorage.getItem(K)||""}catch(_){return ""}};
+  const month=()=>new Date().toISOString().slice(0,7);
+  const used=()=>{try{const u=JSON.parse(localStorage.getItem(U)||"{}");return u.m===month()?u.c:0}catch(_){return 0}};
+  const add=n=>{try{localStorage.setItem(U,JSON.stringify({m:month(),c:used()+n}))}catch(_){}};
+  async function call(path,body){
+    const r=await fetch("https://texttospeech.googleapis.com/v1/"+path,{method:body?"POST":"GET",headers:{"content-type":"application/json","x-goog-api-key":key()},body:body?JSON.stringify(body):undefined});
+    if(!r.ok){let msg="";try{const j=await r.json();msg=(j.error&&j.error.message)||""}catch(_){}
+      const e=new Error(r.status===429?"Limita Google Cloud atinsă":/billing/i.test(msg)?"Proiectul Google Cloud nu are facturarea activată (Billing). Vezi pașii din setări.":/not been used|disabled|SERVICE_DISABLED/i.test(msg)?"API-ul „Cloud Text-to-Speech” nu e activat în proiect. Vezi pașii din setări.":/API key not valid|API_KEY_INVALID/i.test(msg)?"Cheia Google Cloud nu e validă.":/blocked|restrict/i.test(msg)?"Cheia nu are voie la Text-to-Speech (restricții). Vezi pașii din setări.":"Google Cloud: "+(msg||"eroare "+r.status));
+      e.status=r.status;e.raw=msg;throw e}
+    return r.json()}
+  async function name(v){
+    const want="ro-RO-Chirp3-HD-"+v;if(!voices){try{voices=((await call("voices?languageCode=ro-RO")).voices||[]).map(x=>x.name)}catch(_){voices=[]}}
+    return voices.includes(want)||!voices.length?want:(voices.find(n=>/Chirp3-HD/.test(n)&&n.endsWith(v))||voices.find(n=>/Chirp3-HD/.test(n))||want)}
+  async function synth(text,v){
+    const j=await call("text:synthesize",{input:{text},voice:{languageCode:"ro-RO",name:await name(v)},audioConfig:{audioEncoding:"MP3"}});
+    add(text.length);const bin=atob(j.audioContent||""),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    if(!u.length)throw new Error("Google Cloud nu a trimis sunet.");return new Blob([u],{type:"audio/mpeg"})}
+  return {key,used,synth,save:k=>{try{localStorage.setItem(K,k.trim());voices=null}catch(_){}},remove:()=>{try{localStorage.removeItem(K)}catch(_){}}};
+})();
 // ── motorul de pe telefon (piper-worker.js) ──
 const Local=(()=>{let w=null,seq=0,ok=null;const cb=new Map();
   function wk(){if(w)return w;w=new Worker("piper-worker.js");
@@ -27,9 +49,11 @@ const Local=(()=>{let w=null,seq=0,ok=null;const cb=new Map();
     get ok(){return !!ok},
     load:async()=>{await ask({t:"load"});ok=true},
     remove:async()=>{await ask({t:"remove"});ok=false},
-    synth:async(text)=>{const o=LST[st().sty]||LST.wise,m=await ask({t:"synth",text,len:o.len,noise:o.noise,gap:o.gap});return wavF(m.pcm,Math.round(m.sr*o.deep))}};
+    synth:async(text)=>{const o=LST[st().sty]||LST.wise,m=await ask({t:"synth",text,len:o.len,noise:o.noise,gap:o.gap});return wavF(stretch(m.pcm,o.deep),m.sr)}};
 })();
-// Float32 → WAV; o rată mai mică în antet = voce mai gravă și puțin mai rară (efectul de „bătrân”)
+// întinde sunetul (d<1): vocea devine mai gravă și puțin mai rară (efectul de „bătrân”), dar fișierul rămâne la rată standard
+function stretch(f,d){if(d>=.999)return f;const n=Math.floor(f.length/d),o=new Float32Array(n);for(let i=0;i<n;i++){const x=i*d,k=x|0,t=x-k;o[i]=(f[k]||0)*(1-t)+(f[k+1]||0)*t}return o}
+// Float32 → WAV
 function wavF(f,rate){const b=new ArrayBuffer(44+f.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
   w(0,"RIFF");v.setUint32(4,36+f.length*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,f.length*2,true);
   for(let i=0,o=44;i<f.length;i++,o+=2){const x=Math.max(-1,Math.min(1,f[i]));v.setInt16(o,x<0?x*32768:x*32767,true)}
@@ -84,7 +108,7 @@ async function chunkAt(pos){
     if(s>=sents.length&&len+t.length>small){p++;s=0;break}
   }
   if(!txt.length)return null;
-  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${loc()?"loc":st().gv}:${st().sty}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
+  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${loc()?"loc":cld()?"c"+st().gv:st().gv}:${st().sty}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
 }
 // ── motorul Gemini: <audio> (merge și cu ecranul blocat, cu butoane pe ecranul de blocare) ──
 const BL=new Map();
@@ -97,7 +121,7 @@ function au(){if(audio)return audio;audio=new Audio();audio.setAttribute("playsi
   return audio}
 function gen(ch){
   if(BL.has(ch.key))return BL.get(ch.key);
-  const pr=(loc()?Local.synth(ch.text):Gemini.tts({text:ch.text,voice:st().gv,style:(STY[st().sty]||STY.wise)[1]})).then(b=>URL.createObjectURL(b));
+  const pr=(loc()?Local.synth(ch.text):cld()?Cloud.synth(ch.text,st().gv):Gemini.tts({text:ch.text,voice:st().gv,style:(STY[st().sty]||STY.wise)[1]})).then(b=>URL.createObjectURL(b));
   BL.set(ch.key,pr);pr.catch(()=>BL.delete(ch.key));
   if(BL.size>12){const k=BL.keys().next().value;const v=BL.get(k);BL.delete(k);v.then(u=>URL.revokeObjectURL(u)).catch(()=>{})}
   return pr;
@@ -109,13 +133,13 @@ async function playGem(){
   const ch=await chunkAt(P.pos);if(!P||P.tok!==my)return;
   if(!ch){stop("Ai ajuns la sfârșitul cărții. 🎉");return}
   P.cur=ch;P.n=ch.start.n;P.p=ch.start.p;P.hn=ch.start.n;P.hp=ch.start.p;savePos(ch.start.n,ch.start.p);mark(ch.start.p);
-  P.wait=BL.has(ch.key)?"":loc()?(Local.ok?"Se pregătește vocea…":"Pornesc vocea de pe telefon…"):"Gemini pregătește vocea…";ui();
+  P.wait=BL.has(ch.key)?"":loc()?(Local.ok?"Se pregătește vocea…":"Pornesc vocea de pe telefon…"):cld()?"Google pregătește vocea…":"Gemini pregătește vocea…";ui();
   let url;
   for(let tr=0;tr<5;tr++){
     try{url=await gen(ch);break}
     catch(err){if(!P||P.tok!==my)return;
       // limita Google atinsă: dacă vocea de pe telefon e descărcată, continuăm cu ea, fără pauză
-      if(err.status===429&&!loc()&&await Local.has()){if(!P||P.tok!==my)return;P.forceLoc=true;toast("Limita Google s-a atins. Continui cu vocea de pe telefon (fără limită).");playGem();return}
+      if((err.status===429||(cld()&&err.status>=400))&&!loc()&&await Local.has()){if(!P||P.tok!==my)return;P.forceLoc=true;toast(err.status===429?"Limita Google s-a atins. Continui cu vocea de pe telefon (fără limită).":(err.message||"Google nu răspunde")+" Continui cu vocea de pe telefon.");playGem();return}
       if(err.status===429){P.wait="Limita gratuită Google: aștept 30 s…";ui();await new Promise(r=>setTimeout(r,30000));if(!P||P.tok!==my)return;continue}
       P.wait="";pauseAll();toast(err.message||(loc()?"Vocea de pe telefon nu merge acum":"Vocea Gemini nu merge acum"));return}
   }
@@ -183,6 +207,7 @@ function start(){
   if(SS&&!aud()){SS.cancel();const w=new SpeechSynthesisUtterance(" ");w.volume=0;SS.speak(w)}
   if(window.Music)Music.duck(true);
   wake(true);bar();
+  if(st().eng==="cld"&&!Cloud.key()){P.playing=false;ui();settings();toast("Pune întâi cheia Google Cloud (o singură dată)");return}
   if(st().eng==="loc"){Local.has().then(ok=>{if(!P)return;if(ok)go();else{P.playing=false;ui();settings();toast("Descarcă întâi vocea de pe telefon (o singură dată)")}});return}
   go();
 }
@@ -230,7 +255,7 @@ function ui(){
   if(!P)return;const v=voice();
   const pg=$t("tt-pg"),sub=$t("tt-sub");
   if(pg)pg.textContent=`Pagina ${P.n} din ${P.R.doc.numPages}`;
-  if(sub)sub.textContent=P.wait||`${loc()?"Pe telefon · Mihai · "+(STY[st().sty]||STY.wise)[0].replace(/^\S+ /,""):gem()?"Gemini · "+st().gv:(v?v.name:"voce iPhone")} · ${st().rate}×${P.end?` · ⏾ ${left()} min`:""}`;
+  if(sub)sub.textContent=P.wait||`${cld()?"Google HD · "+st().gv:loc()?"Pe telefon · Mihai · "+(STY[st().sty]||STY.wise)[0].replace(/^\S+ /,""):gem()?"Gemini · "+st().gv:(v?v.name:"voce iPhone")} · ${st().rate}×${P.end?` · ⏾ ${left()} min`:""}`;
   const cp=$t("tc-pg");if(cp)cp.textContent=P.wait||`Pagina ${P.n} din ${P.R.doc.numPages}${P.end?` · se oprește în ${left()} min`:""}`;
   const cs=$t("tc-s");if(cs)cs.textContent=P.cur&&P.cur.text?P.cur.text.slice(0,180)+(P.cur.text.length>180?"…":""):"";
   if("mediaSession" in navigator)try{navigator.mediaSession.playbackState=pp?"playing":"paused"}catch(_){}
@@ -252,16 +277,28 @@ function car(){
 function drawVoices(){
   const box=$t("tt-vs");if(!box)return;const T=st();
   if(T.eng==="loc"){box.innerHTML=`<button data-lv aria-pressed="true"><b>Mihai</b><small>bărbat · română · pe telefon</small></button>`;return}
-  if(T.eng==="gem"){box.innerHTML=GV.map(([n,d])=>`<button data-gv="${n}" aria-pressed="${T.gv===n}"><b>${n}</b><small>${d}</small></button>`).join("");return}
+  if(T.eng==="gem"||T.eng==="cld"){box.innerHTML=GV.map(([n,d])=>`<button data-gv="${n}" aria-pressed="${T.gv===n}"><b>${n}</b><small>${d}</small></button>`).join("");return}
   const cur=voice(),V=roFirst();
   box.innerHTML=V.length?V.slice(0,40).map(v=>`<button data-vu="${e(v.voiceURI)}" aria-pressed="${cur&&cur.voiceURI===v.voiceURI}"><b>${e(v.name)}</b><small>${e(v.lang)}${/^ro/i.test(v.lang)?" · română":""}</small></button>`).join(""):`<p class="note">Se încarcă vocile…</p>`;
 }
 let sample=null;
 async function preview(name){
   if(st().eng==="loc"){if(!(await Local.has()))return;try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Local.synth("Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.");sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}catch(err){toast(err.message||"Nu pot reda mostra acum")}return}
+  if(st().eng==="cld"){if(!Cloud.key())return;try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Cloud.synth("Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.",name);sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}catch(err){toast(err.message)}return}
   if(!(window.Gemini&&Gemini.has()))return;
   try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Gemini.tts({text:"Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.",voice:name,style:(STY[st().sty]||STY.wise)[1]});sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}
   catch(err){toast(err.message||"Nu pot reda mostra acum")}
+}
+function cloudCard(){
+  const k=Cloud.key(),u=Cloud.used();
+  if(k)return `<div class="bf-card"><p>✅ Cheia Google Cloud e pusă (…${e(k.slice(-4))}).</p><p class="note">Folosit luna asta de pe acest telefon: <b>${u.toLocaleString("ro-RO")}</b> din 1.000.000 caractere gratuite${u>900000?" — <b>aproape de limită!</b>":""}.</p><button class="btn ghost" data-ckr>Scoate cheia</button></div>`;
+  return `<div class="bf-card tt-ck"><p><b>Voce ca Gemini, fără limita zilnică.</b> Ai nevoie de o cheie Google Cloud (o singură dată, ~5 minute):</p>
+    <ol><li>Deschide <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">console.cloud.google.com/billing</a> și leagă un cont de facturare (card). Cu Google AI Pro poți activa creditele lunare la <a href="https://developers.google.com/program/my-benefits" target="_blank" rel="noopener">Google Developer Program</a>.</li>
+    <li>Activează <a href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noopener">Cloud Text-to-Speech API</a> (butonul „Enable”).</li>
+    <li>Mergi la <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> → „Create credentials” → „API key”. La restricții alege „Cloud Text-to-Speech API”.</li>
+    <li>Recomandat: <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">Budgets</a> → buget de 1 € cu alertă, ca să nu ai nicio surpriză.</li>
+    <li>Copiază cheia aici:</li></ol>
+    <input id="tt-ck" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="AIza…" class="gm-key"><button class="btn" data-cks>Salvează și verifică</button><p class="note" id="tt-cmsg">Cheia rămâne doar pe acest telefon.</p></div>`;
 }
 // cardul vocii de pe telefon: descărcare (o singură dată), progres, ștergere
 let dling=false;
@@ -269,8 +306,8 @@ async function locCard(){
   const box=$t("tt-loc");if(!box)return;const T=st();
   if(dling){const p=Local.prog;box.innerHTML=`<p><b>Descarc vocea de pe telefon…</b> ${p&&p.mb?p.mb+" MB din ~92":""}</p><div class="tt-prog"><i style="width:${Math.round((p&&p.p||0)*100)}%"></i></div><p class="note">Poți închide fereastra; continuă în fundal cât aplicația e deschisă.</p>`;return}
   const ok=await Local.has();if(!$t("tt-loc")||dling)return;
-  if(ok){box.innerHTML=T.eng==="loc"?`<p>✅ Vocea de pe telefon e descărcată. Fără limită, merge și fără internet.</p><button class="btn ghost" data-lrm>Șterge vocea (~90 MB)</button>`:`<p>✅ Vocea de pe telefon e descărcată: când Gemini atinge limita, cititorul continuă singur cu ea.</p>`;return}
-  box.innerHTML=`<p><b>${T.eng==="loc"?"Vocea de pe telefon trebuie descărcată o singură dată":"Rezervă fără limită"}</b> (~92 MB, mai bine pe Wi-Fi). ${T.eng==="loc"?"După aceea citește fără limită și fără internet.":"Descarc-o și, când Gemini atinge limita, cititorul continuă singur cu ea."}</p><button class="btn" data-ldl>⬇︎ Descarcă vocea</button>`;
+  if(ok){box.innerHTML=T.eng==="loc"?`<p>✅ Vocea de pe telefon e descărcată. Fără limită, merge și fără internet.</p><button class="btn ghost" data-lrm>Șterge vocea (~90 MB)</button>`:`<p>✅ Rezerva de pe telefon e descărcată: dacă Google nu răspunde sau atinge limita, cititorul continuă singur cu ea.</p>`;return}
+  box.innerHTML=`<p><b>${T.eng==="loc"?"Vocea de pe telefon trebuie descărcată o singură dată":"Rezervă fără limită"}</b> (~92 MB, mai bine pe Wi-Fi). ${T.eng==="loc"?"După aceea citește fără limită și fără internet.":"Descarc-o și, dacă Google atinge limita sau nu e internet, cititorul continuă singur cu ea."}</p><button class="btn" data-ldl>⬇︎ Descarcă vocea</button>`;
 }
 async function dlLocal(){
   if(dling)return;dling=true;Local.onprog=()=>locCard();locCard();
@@ -283,32 +320,38 @@ async function dlLocal(){
 function settings(){
   const T=st(),m=document.createElement("div");m.className="gsheet ttsheet";
   const draw=()=>{m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>🎧 Vocea cititorului</h3>
-    <div class="tc-rate tt-rates tt-eng"><button data-eng="loc" aria-pressed="${T.eng==="loc"}">🧙 Pe telefon · fără limită</button><button data-eng="gem" aria-pressed="${T.eng==="gem"}">✨ Gemini · cu limită/zi</button><button data-eng="ios" aria-pressed="${T.eng==="ios"}">📱 iPhone</button></div>
-    ${T.eng==="loc"||T.eng==="gem"?`<div class="bf-card tt-loc" id="tt-loc"></div>`:""}
+    <div class="tc-rate tt-rates tt-eng"><button data-eng="cld" aria-pressed="${T.eng==="cld"}">☁️ Google HD · ca Gemini</button><button data-eng="gem" aria-pressed="${T.eng==="gem"}">✨ Gemini</button><button data-eng="loc" aria-pressed="${T.eng==="loc"}">🧙 Pe telefon</button><button data-eng="ios" aria-pressed="${T.eng==="ios"}">📱 iPhone</button></div>
+    ${T.eng==="cld"?cloudCard():""}
+    ${T.eng==="loc"||T.eng==="gem"||T.eng==="cld"?`<div class="bf-card tt-loc" id="tt-loc"></div>`:""}
     ${T.eng==="gem"&&!(window.Gemini&&Gemini.has())?`<div class="bf-card">${Gemini.form("<p>Vocea Gemini are nevoie de cheia gratuită (aceeași ca la lupă).</p>")}</div>`:""}
     ${T.eng==="gem"||T.eng==="loc"?`<div class="fa-h">Cum să sune</div><div class="tc-rate tt-rates">${Object.entries(STY).map(([k,[l]])=>`<button data-sty="${k}" aria-pressed="${T.sty===k}">${l}</button>`).join("")}</div>`:""}
     <div class="fa-h">Muzica de fundal cât citește vocea</div><div class="tc-rate tt-rates">${[[0,"Oprită"],[.08,"Foarte încet"],[.15,"Încet"],[.3,"Mai tare"]].map(([v,l])=>`<button data-dk="${v}" aria-pressed="${(S.music.duckLv!=null?S.music.duckLv:.15)===v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Viteza</div><div class="tc-rate tt-rates">${[.8,.9,1,1.15,1.3,1.5].map(r=>`<button data-rate="${r}" aria-pressed="${T.rate===r}">${r}×</button>`).join("")}</div>
     <div class="fa-h">Cronometru de somn</div><div class="tc-rate tt-rates">${[[0,"Fără"],[15,"15 min"],[30,"30 min"],[60,"60 min"]].map(([v,l])=>`<button data-sl="${v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Voci (atinge ca s-o asculți)</div><div class="tt-vs" id="tt-vs"></div>
-    <p class="note">${T.eng==="loc"?"Vocea de pe telefon e o rețea neuronală care rulează chiar pe iPhone: fără limită, fără cont, merge și fără internet după descărcare, și cu ecranul blocat. Bătrânul înțelept = vocea Mihai, puțin mai gravă, mai rară, cu pauze mai lungi.":T.eng==="gem"?"Vocea Gemini se face pe serverele Google, câte o bucată de vreun minut, pregătită dinainte. Varianta gratuită are o limită pe zi; dacă ai descărcat vocea de pe telefon, când se atinge limita cititorul continuă singur cu ea.":"Vocea iPhone merge fără internet, dar în aplicațiile de pe ecranul principal uneori nu se aude. Pentru o voce mai bună: Setări → Accesibilitate → Conținut vorbit → Voci → Română → „Îmbunătățită”."}</p>
+    <p class="note">${T.eng==="cld"?"Google HD folosește aceleași voci ca Gemini (Algenib, Charon…), citite în română, prin Google Cloud. Primul milion de caractere pe lună e gratuit (cam 15–20 de ore de citit); peste, Google taxează. Contorul de mai sus numără ce ai folosit de pe acest telefon.":T.eng==="loc"?"Vocea de pe telefon e o rețea neuronală care rulează chiar pe iPhone: fără limită, fără cont, merge și fără internet după descărcare, și cu ecranul blocat. Bătrânul înțelept = vocea Mihai, puțin mai gravă, mai rară, cu pauze mai lungi.":T.eng==="gem"?"Vocea Gemini se face pe serverele Google, câte o bucată de vreun minut, pregătită dinainte. Varianta gratuită are o limită pe zi; dacă ai descărcat vocea de pe telefon, când se atinge limita cititorul continuă singur cu ea.":"Vocea iPhone merge fără internet, dar în aplicațiile de pe ecranul principal uneori nu se aude. Pentru o voce mai bună: Setări → Accesibilitate → Conținut vorbit → Voci → Română → „Îmbunătățită”."}</p>
     <div class="hadd-b"><button class="btn" data-x>Gata</button></div></div>`;drawVoices();setTimeout(locCard,0);if(window.Gemini)Gemini.wire(m,()=>draw())};
   draw();document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
   m.addEventListener("click",ev=>{
     if(ev.target===m||ev.target.closest("[data-x]")){shut();return}
     if(ev.target.closest("[data-ldl]")){dlLocal();return}
+    if(ev.target.closest("[data-cks]")){const v=(m.querySelector("#tt-ck")||{}).value||"";if(v.trim().length<20){toast("Cheia pare incompletă");return}Cloud.save(v);const msg=m.querySelector("#tt-cmsg");if(msg)msg.textContent="Verific cheia…";
+      Cloud.synth("Bună.",st().gv).then(b=>{toast("Cheia Google Cloud merge ✅");draw();if(P&&!P.playing){P.playing=true;wake(true);if(window.Music)Music.duck(true);go()}else{sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}})
+      .catch(err=>{Cloud.remove();const mm=m.querySelector("#tt-cmsg");if(mm)mm.textContent="❌ "+err.message});return}
+    if(ev.target.closest("[data-ckr]")){Cloud.remove();draw();return}
     if(ev.target.closest("[data-lrm]")){if(confirm("Ștergi vocea de pe telefon (~90 MB)? O poți descărca din nou oricând.")){Local.remove().then(()=>{toast("Vocea de pe telefon a fost ștearsă");locCard()})}return}
     const en=ev.target.closest("[data-eng]");if(en){const was=P&&P.playing;if(P){pauseAll();P.pos=P.cur&&P.cur.start||P.pos;P.cur=null;P.forceLoc=false}T.eng=en.dataset.eng;save();draw();ui();
       if(T.eng==="loc"){Local.has().then(ok=>{if(ok){if(was){P.playing=true;go()}else preview()}})}
-      else if(was&&(T.eng==="ios"||Gemini.has())){P.playing=true;go()}return}
+      else if(was&&(T.eng==="ios"||(T.eng==="cld"&&Cloud.key())||(T.eng==="gem"&&Gemini.has()))){P.playing=true;go()}
+      else if(!was&&T.eng==="cld"&&Cloud.key())preview(T.gv);return}
     const r=ev.target.closest("[data-rate]");if(r){setRate(+r.dataset.rate);m.querySelectorAll("[data-rate]").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.rate===T.rate));return}
     const sl=ev.target.closest("[data-sl]");if(sl){sleep(+sl.dataset.sl);m.querySelectorAll("[data-sl]").forEach(x=>x.setAttribute("aria-pressed",x===sl));return}
     const sy=ev.target.closest("[data-sty]");if(sy){T.sty=sy.dataset.sty;save();m.querySelectorAll("[data-sty]").forEach(x=>x.setAttribute("aria-pressed",x===sy));
       if(P&&P.playing&&aud()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);return}
     const dk=ev.target.closest("[data-dk]");if(dk){S.music.duckLv=+dk.dataset.dk;save();m.querySelectorAll("[data-dk]").forEach(x=>x.setAttribute("aria-pressed",x===dk));if(window.Music&&P&&P.playing)Music.duck(true);return}
     const g=ev.target.closest("[data-gv]");if(g){T.gv=g.dataset.gv;T.gvPick=1;save();drawVoices();
-      if(P&&P.playing&&gem()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);ui();return}
+      if(P&&P.playing&&aud()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);ui();return}
     if(ev.target.closest("[data-lv]")){preview();return}
     const vu=ev.target.closest("[data-vu]");if(vu){T.voice=vu.dataset.vu;save();drawVoices();
       if(P&&P.playing&&!gem()&&SS){P.tok++;SS.cancel();playIos()}

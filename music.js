@@ -98,6 +98,17 @@ function setupGain(){
     const src=ctx.createMediaElementSource(el);gain=ctx.createGain();gain.gain.value=0;src.connect(gain);gain.connect(ctx.destination);useGain=true;
   }catch(e){useGain=null}
 }
+// pe iPhone, el.volume e ignorat de sistem: ca muzica să poată scădea sub vocea cititorului, o trecem prin Web Audio (doar de atunci)
+function forceGain(){
+  if(ctx)return true;
+  try{
+    if(navigator.audioSession)navigator.audioSession.type="playback";
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const src=ctx.createMediaElementSource(el);gain=ctx.createGain();gain.gain.value=(GAIN[curScene]||.8)*S.music.vol;src.connect(gain);gain.connect(ctx.destination);useGain=true;
+    if(ctx.state==="suspended")ctx.resume().catch(()=>{});
+    return true;
+  }catch(e){return false}
+}
 // când vorbește vocea cititorului, muzica scade mult (S.music.duckLv: 0 = deloc, implicit 0,15)
 function level(){return (GAIN[curScene]||.8)*S.music.vol*(duckVoice?(S.music.duckLv!=null?S.music.duckLv:.15):1)}
 function setVol(v,ms){
@@ -336,6 +347,6 @@ function settingsUI(){
 
 document.addEventListener("visibilitychange",()=>{if(document.hidden)remember();refresh()});
 setInterval(refresh,1200);   // urmărește singur unde ești (clip pornit, pagină schimbată etc.)
-window.Music={playlist:plOpenSheet,refresh,workout(on){workout=!!on;refresh()},duck(on){duckVoice=!!on;if(want)setVol(level(),400)},next,introStart,settingsUI,get unlocked(){return unlocked}};
+window.Music={playlist:plOpenSheet,refresh,workout(on){workout=!!on;refresh()},duck(on){duckVoice=!!on;if(on&&isIOS&&!ctx)forceGain();if(ctx&&ctx.state==="suspended")ctx.resume().catch(()=>{});if(want||useGain)setVol(level(),400)},next,introStart,settingsUI,get unlocked(){return unlocked}};
 paint();
 })();
