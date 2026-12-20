@@ -254,8 +254,6 @@ async function fixSheet(){
 function check(paras){
   if(!RD||!window.RoFix||RD.fixShown)return;
   // cuvinte cu litere lipsă: verificăm cu dicționarul (se încarcă o singură dată, în fundal)
-  if(!RD.b.wAsk&&!RD.wChecked&&paras.join(" ").length>600){RD.wChecked=1;const R=RD;
-    RoFix.dict().then(D=>{if(RD!==R||RD.fixShown)return;const q=RoFix.badRatio(paras,D);if(q>.06)banner(`Multe cuvinte par să aibă litere lipsă (${Math.round(q*100)}%).`,wordSheet,()=>{R.b.wAsk=1;bk.put(R.b).catch(()=>{})})}).catch(()=>{})}
   if(RD.b.fixAsk)return;
   const O=RoFix.odd(paras);const n=Object.values(O).reduce((a,o)=>a+o.n,0);if(n<3)return;
   banner("Unele litere din carte nu apar corect.",fixSheet,()=>{RD.b.fixAsk=1;bk.put(RD.b).catch(()=>{})});
@@ -283,8 +281,8 @@ async function wordSheet(){
   catch(err){m.querySelector("#wf-b").innerHTML=`<p class="note">Nu am putut pregăti verificarea${navigator.onLine===false?" (prima dată are nevoie de internet pentru dicționar)":""}.</p><div class="hadd-b"><button class="btn ghost" data-x>Închide</button></div>`;return}
   if(RD!==R)return;
   const texts=I.pages.flatMap(p=>p.paras),A=RoFix.analyze(texts,D);
-  const top=A.letters.filter(x=>x.n>=8).slice(0,8),maxN=top.length?top[0].n:0;
-  const sel=new Set(top.filter(x=>x.n>=Math.max(15,maxN*.25)).slice(0,3).map(x=>x.k)),off=new Set();
+  const auto=RoFix.choose(A),top=[...new Set([...auto,...A.letters.filter(x=>x.n>=8).slice(0,8).map(x=>x.k)])].slice(0,9).map(k=>A.letters.find(x=>x.k===k)).filter(Boolean);
+  const sel=new Set(auto),off=new Set();
   const had=Object.keys(R.b.wfix||{}).length;
   const draw=()=>{
     const P=RoFix.plan(A,D,[...sel]).filter(x=>!off.has(x.w)),occ=P.reduce((a,x)=>a+x.n,0);
@@ -308,6 +306,30 @@ async function wordSheet(){
   });
   function save2(){bk.put(R.b).catch(()=>{});IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}}
 }
-function warm(){if(RD&&window.Gemini)index().catch(()=>{})}
+// ── reparare automată, în fundal, la prima deschidere a cărții ──
+// 1) semne ciudate în cuvinte (ligaturi fără literă) → înlocuirea care dă cuvinte românești
+// 2) litere care lipsesc din multe cuvinte des folosite (de ex. „fi”, „fl”, „f”) → completate din dicționar
+const AUTOV=2;
+async function autoRepair(){
+  const R=RD;if(!R||!window.RoFix||(R.b.wAuto||0)>=AUTOV)return;
+  let D,I;try{[D,I]=await Promise.all([RoFix.dict(),index()])}catch(_){return}
+  if(RD!==R)return;
+  let texts=I.pages.flatMap(p=>p.paras);
+  const done=()=>{R.b.wAuto=AUTOV;bk.put(R.b).catch(()=>{})};
+  if(texts.join(" ").length<1500||RoFix.badRatio(texts,D)>.35){done();return}      // prea puțin text sau nu e în română
+  const fx=Object.assign({},R.b.fix||{}),odd=[];
+  for(const [ch,o] of Object.entries(RoFix.odd(texts))){if(o.n<5||fx[ch]!=null)continue;const g=RoFix.guessChar(ch,texts,D);if(g){fx[ch]=g.to;odd.push(g.to||"∅")}}
+  if(odd.length){const nw=Object.keys(fx).filter(k=>!(R.b.fix||{})[k]);texts=texts.map(t=>{for(const k of nw)t=t.split(k).join(fx[k]);return RoFix.auto(t)})}
+  const A=RoFix.analyze(texts,D),keys=RoFix.choose(A);let n=0,map=null;
+  if(keys.length){const P=RoFix.plan(A,D,keys);n=P.reduce((a,x)=>a+x.n,0);if(n){map=Object.assign({},R.b.wfix||{});P.forEach(x=>{map[x.w]=x.c})}}
+  if(odd.length)R.b.fix=fx;if(map)R.b.wfix=map;
+  done();
+  if(!odd.length&&!map)return;
+  IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}
+  const msg=map?`Am reparat automat ${n.toLocaleString("ro-RO")} cuvinte cu litere lipsă (${keys.join(", ")})`:`Am reparat automat literele stricate din carte`;
+  let u=document.querySelector(".fd-undo");if(u)u.remove();u=document.createElement("div");u.className="fd-undo";u.innerHTML=`<span>${e(msg)}</span><button>Vezi</button>`;
+  document.body.appendChild(u);u.querySelector("button").onclick=()=>{u.remove();wordSheet()};setTimeout(()=>u&&u.remove(),8000);
+}
+function warm(){if(!RD)return;index().then(()=>autoRepair()).catch(()=>{})}
 window.BookFind={open,close,check,fixSheet,wordSheet,warm};
 })();

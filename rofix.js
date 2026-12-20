@@ -19,6 +19,7 @@ function auto(s){
        .replace(/ˆ\s?([ıiIaA])/g,(m,c)=>({ı:"î",i:"î",I:"Î",a:"â",A:"Â"})[c]).replace(/([ıaA])\s?ˆ/g,(m,c)=>({ı:"î",a:"â",A:"Â"})[c])
        .replace(/([sStT])[̧̦]/g,(m,c)=>({s:"ș",S:"Ș",t:"ț",T:"Ț"})[c]);
   }
+  if(/[\uFB00-\uFB06]/.test(t))t=t.replace(/[\uFB00-\uFB06]/g,c=>c.normalize("NFKC"));
   t=t.normalize("NFC");
   // fonturi românești vechi: „ºi”, „þ”, „sã” (numai când semnele stau lipite de litere, în text românesc)
   if(/[ºªþÞ]/.test(t)&&/\p{L}[ºªþÞ]|[ºªþÞ]\p{L}/u.test(t))t=t.replace(/[ºªþÞãÃ]/g,c=>LEG[c]);
@@ -78,6 +79,21 @@ function plan(A,D,keys){
       if((obs>=6*lang&&nc<n)||(r<2500&&rw>40*(r+50)))if(!out.has(w)||r<out.get(w).r)out.set(w,{w,c,n,r,k,rare:1})}}
   return [...out.values()].sort((a,b)=>b.n-a.n);
 }
+// literele alese automat: doar cele care repară multe cuvinte des folosite (în cărțile curate sub 1‰, în cele stricate 1–20‰)
+function choose(A){
+  const C=[...A.by.entries()].map(([k,L])=>({k,c:L.filter(x=>x.r<2000).reduce((a,x)=>a+x.n,0)})).sort((a,b)=>b.c-a.c);
+  if(!C.length)return [];const top=C[0].c;
+  return C.filter(x=>x.c>=12&&x.c/A.total>=.001&&x.c>=top*.3).slice(0,4).map(x=>x.k);
+}
+// un semn ciudat (ex. o ligatură „fi” fără literă): încercăm înlocuiri și păstrăm pe cea care dă cuvinte din dicționar
+const CANDS=["fi","fl","ff","ffi","ffl","f","ă","â","î","ș","ț","t","i","a","s","e",""];
+function guessChar(ch,texts,D){
+  const esc=ch.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),re=new RegExp(`[\\p{L}${esc}]+`,"gu"),toks=new Map();
+  for(const t of texts)for(const m of String(t).match(re)||[])if(m.includes(ch)&&m.length>1)toks.set(m.toLowerCase(),(toks.get(m.toLowerCase())||0)+1);
+  const N=[...toks.values()].reduce((a,b)=>a+b,0);if(N<5)return null;
+  const sc=CANDS.map(c=>({c,s:[...toks].reduce((a,[w,n])=>a+(D.has(w.split(ch).join(c))?n:0),0)})).sort((a,b)=>b.s-a.s);
+  return sc[0].s>=N*.6&&sc[0].s>=1.5*(sc[1].s||0)+1?{to:sc[0].c,hit:sc[0].s/N}:null;
+}
 // cât de „stricat” pare un text: partea de cuvinte (cu literă mică) care nu sunt în dicționar
 function badRatio(texts,D){let t=0,b=0;for(const s of texts)for(const tok of String(s).match(/\p{L}{2,}/gu)||[]){if(tok[0]!==tok[0].toLowerCase())continue;t++;if(!D.has(tok))b++}return t>40?b/t:0}
 const isOdd=ch=>ch.codePointAt(0)>=128&&!/\s/.test(ch)&&!OK.has(ch);
@@ -95,7 +111,7 @@ function odd(paras){
   }
   return out;
 }
-const LET=["ă","â","î","ș","ț","Ă","Â","Î","Ș","Ț"];
+const LET=["ă","â","î","ș","ț","Ă","Â","Î","Ș","Ț","fi","fl","ff","f"];
 // fereastra decodorului: arată semnele ciudate din carte și le potrivești cu literele corecte
 function sheet({paras,map,onSave}){
   const cur=Object.assign({},map||{});
@@ -122,5 +138,5 @@ function sheet({paras,map,onSave}){
   });
 }
 window.roFix=fix;
-window.RoFix={fix,auto,odd,sheet,dict,analyze,plan,badRatio,words};
+window.RoFix={fix,auto,odd,sheet,dict,analyze,plan,badRatio,words,choose,guessChar};
 })();
