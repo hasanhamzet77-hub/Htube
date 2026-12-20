@@ -187,5 +187,5 @@ function sheet({paras,map,onSave}){
   });
 }
 window.roFix=fix;
-window.RoFix={fix,auto,odd,sheet,dict,analyze,plan,badRatio,words,choose,guessChar,scan,gen};
+window.RoFix={fix,auto,odd,sheet,dict,analyze,plan,badRatio,words,choose,guessChar,scan,gen,CORE,clitic};
 })();

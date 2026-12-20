@@ -132,5 +132,26 @@ async function test(){
   try{const t=await chat({msgs:[{role:"user",content:"Răspunde doar cu: OK"}],max:20,fast:true});return {ok:true,msg:"Merge ✓ Gemini a răspuns: "+(t||"").trim().slice(0,40)}}
   catch(err){return {ok:false,msg:err.message||String(err)}}
 }
-window.Gemini={has,chat,save,remove,form,wire,test,tail:()=>key().slice(-4)};
+// răspuns structurat (JSON), fără streaming — pentru corectura cărților
+async function json({system,prompt,max,signal,fast}){
+  if(!has())throw new Error("Lipsește cheia Gemini.");
+  const base={contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:max||4000,temperature:.1,responseMimeType:"application/json"}};
+  if(system)base.systemInstruction={parts:[{text:system}]};
+  let last;
+  for(const m of await order(fast)){
+    const tc=think(m,false),body=tc?{...base,generationConfig:{...base.generationConfig,thinkingConfig:tc}}:base;
+    let res;const go=b=>fetch(BASE+`models/${m}:generateContent`,{method:"POST",signal,headers:{"content-type":"application/json","x-goog-api-key":key()},body:JSON.stringify(b)});
+    try{res=await go(body);if(!res.ok&&res.status===400&&tc){const t=await res.clone().text();if(/think/i.test(t))res=await go(base)}}
+    catch(err){if(err.name==="AbortError")throw err;throw await diagnose(err)}
+    if(!res.ok){let msg="";try{const j=await res.json();msg=(j.error&&j.error.message)||""}catch(_){}
+      last=errOf(res.status,msg);last.status=res.status;
+      if(res.status===404||res.status>=500||(res.status===400&&/model/i.test(msg)))continue;
+      if(res.status===429){continue}
+      throw last}
+    const j=await res.json(),txt=((j.candidates||[])[0]||{}).content;const t=txt?(txt.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join(""):"";
+    try{return JSON.parse(t)}catch(_){const mm=t.match(/\[[\s\S]*\]/);if(mm)try{return JSON.parse(mm[0])}catch(_){}return []}
+  }
+  throw last||new Error("Niciun model Gemini disponibil acum.");
+}
+window.Gemini={has,chat,json,save,remove,form,wire,test,tail:()=>key().slice(-4)};
 })();
