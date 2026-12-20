@@ -19,6 +19,8 @@ function auto(s){
        .replace(/ˆ\s?([ıiIaA])/g,(m,c)=>({ı:"î",i:"î",I:"Î",a:"â",A:"Â"})[c]).replace(/([ıaA])\s?ˆ/g,(m,c)=>({ı:"î",a:"â",A:"Â"})[c])
        .replace(/([sStT])[̧̦]/g,(m,c)=>({s:"ș",S:"Ș",t:"ț",T:"Ț"})[c]);
   }
+  // semne invizibile din PDF (cratimă moale, spații de lățime zero) care rup cuvintele
+  if(/[\u00AD\u200B-\u200D\u2060\uFEFF]/.test(t))t=t.replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g,"");
   if(/[\uFB00-\uFB06]/.test(t))t=t.replace(/[\uFB00-\uFB06]/g,c=>c.normalize("NFKC"));
   t=t.normalize("NFC");
   // fonturi românești vechi: „ºi”, „þ”, „sã” (numai când semnele stau lipite de litere, în text românesc)
@@ -29,11 +31,15 @@ function auto(s){
   if(/ı/.test(t))t=t.replace(/ı/g,"i");
   return t;
 }
-function fix(s,map,wmap){
+function fix(s,map,wmap,wrep){
   let t=String(s??"");
   if(map)for(const k of Object.keys(map))if(map[k]!=null&&t.includes(k))t=t.split(k).join(map[k]);
   t=auto(t);
-  return wmap?words(t,wmap):t;
+  if(wmap)t=words(t,wmap);
+  // corecturile făcute de tine: exact bucata de text pe care ai atins-o (merge și când cuvântul are semne invizibile în el)
+  if(wrep)for(const k of Object.keys(wrep))if(k&&t.includes(k)){const esc=k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    t=t.replace(new RegExp(`(?<![\\p{L}])${esc}(?![\\p{L}])`,"gu"),wrep[k])}
+  return t;
 }
 // ── cuvinte cu litere lipsă (de ex. „ie” în loc de „fie”, „oarte” în loc de „foarte”) ──
 // înlocuiri cuvânt cu cuvânt, păstrând literele mari

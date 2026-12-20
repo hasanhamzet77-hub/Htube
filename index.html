@@ -2988,11 +2988,11 @@ async function fillText(sec){
   try{
     const pg=await R.doc.getPage(n),tc=await pg.getTextContent();
     if(RD!==R)return;
-    const paras=textToParas(tc.items).map(p=>window.roFix?roFix(p,R.b.fix,R.b.wfix):p);
+    const paras=textToParas(tc.items).map(p=>window.roFix?roFix(p,R.b.fix,R.b.wfix,R.b.wrep):p);
     const before=sec.offsetHeight,above=sec.offsetTop+before<=box.scrollTop+4;
     if(paras.length){sec.innerHTML=`<h6>Pagina ${n}</h6>`+paras.map(p=>`<p>${esc(p)}</p>`).join("")}
     else if(R.b.ocrv===2&&R.b.ocr&&R.b.ocr[n]&&R.b.ocr[n].length){   // pagină scanată, deja transformată în text
-      sec.innerHTML=`<h6>Pagina ${n}</h6>`+R.b.ocr[n].map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix,R.b.wfix):p)}</p>`).join("");
+      sec.innerHTML=`<h6>Pagina ${n}</h6>`+R.b.ocr[n].map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix,R.b.wfix,R.b.wrep):p)}</p>`).join("");
     }else{   // pagină scanată (fără text): o arătăm ca imagine, apoi o „citim” (OCR) și o înlocuim cu text mare
       const v1=pg.getViewport({scale:1}),sc=Math.min(2.5,(box.clientWidth*Math.min(devicePixelRatio||1,2))/v1.width),v=pg.getViewport({scale:sc});
       const c=document.createElement("canvas");c.width=v.width|0;c.height=v.height|0;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);
@@ -3040,7 +3040,7 @@ function ocrScanned(R,n,pg,sec){
     clearTimeout(ocrSaveT);ocrSaveT=setTimeout(()=>bk.put(R.b).catch(()=>{}),1500);
     if(RD!==R||!sec.isConnected)return;
     const before=sec.offsetHeight,above=sec.offsetTop+before<=box.scrollTop+4;
-    sec.innerHTML=`<h6>Pagina ${n}</h6>`+(paras.length?paras.map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix,R.b.wfix):p)}</p>`).join(""):`<p class="muted">(pagină fără text)</p>`);markIn(sec);
+    sec.innerHTML=`<h6>Pagina ${n}</h6>`+(paras.length?paras.map(p=>`<p>${esc(window.roFix?roFix(p,R.b.fix,R.b.wfix,R.b.wrep):p)}</p>`).join(""):`<p class="muted">(pagină fără text)</p>`);markIn(sec);
     if(above)box.scrollTop+=sec.offsetHeight-before;
     rdReanchor();
   }).catch(e=>{const st=sec.querySelector(".ocrst");if(st)st.textContent="Nu am putut transforma pagina în text (e nevoie de internet prima dată).";});
@@ -3251,7 +3251,7 @@ $("rd-pages").addEventListener("click",e=>{
     const hit=wordAt(x,y);if(!hit)return;
     const c=charIndexIn(p,hit.node,hit.a);if(c<0)return;
     const q=p.getBoundingClientRect();
-    bmPop(x,y,{m:"text",n:+sec.dataset.n,p:[...sec.querySelectorAll("p")].indexOf(p),c,w:hit.w,ctx:p.textContent,f:Math.max(0,Math.min(1,(y-q.top)/q.height))});
+    bmPop(x,y,{m:"text",n:+sec.dataset.n,p:[...sec.querySelectorAll("p")].indexOf(p),c,w:hit.w,ci:charIndexIn(p,hit.node,hit.a),ctx:p.textContent,f:Math.max(0,Math.min(1,(y-q.top)/q.height))});
   }else{
     const pg=e.target.closest(".pg");if(!pg)return;const r=pg.getBoundingClientRect();
     bmPop(x,y,{m:"page",n:+pg.dataset.n,f:(y-r.top)/r.height,w:""});
@@ -3311,7 +3311,7 @@ let rdTrkT=0;
 $("rd-pages").addEventListener("scroll",()=>{if(!rdRaf)rdRaf=requestAnimationFrame(()=>{rdRaf=0;updPage()});clearTimeout(rdTrkT);rdTrkT=setTimeout(rdTrack,160)},{passive:true});
 $("rd-back").addEventListener("click",closeReader);
 $("bm-set").addEventListener("click",e=>{e.stopPropagation();if(bmPend){const m=Object.assign({},bmPend);delete m.sel;delete m.ctx;setMark(m)}bmHide();try{getSelection().removeAllRanges()}catch(_){}});
-$("bm-fix").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(m&&window.BookFind)BookFind.fixWord(m.sel||m.w,m.ctx||"")});
+$("bm-fix").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(m&&window.BookFind)BookFind.fixWord(m.sel||m.w,m.ctx||"",m.sel?-1:m.ci)});
 $("bm-dex").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(m&&m.w&&window.Dex)Dex.open(m.w,m.ctx||"")});
 $("bm-ask").addEventListener("click",e=>{e.stopPropagation();const m=bmPend;bmHide();try{getSelection().removeAllRanges()}catch(_){}if(!m||!window.BookFind)return;const t=(m.sel||m.w||"").trim();BookFind.open(window.Gemini&&Gemini.has()?(m.sel&&m.sel.split(/\s+/).length>2?`Explică-mi pasajul: „${t.slice(0,400)}”`:`Ce înseamnă „${t}” aici, în contextul cărții?`):t)});
 $("rd-find").addEventListener("click",()=>{if(window.BookFind)BookFind.open()});

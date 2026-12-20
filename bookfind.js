@@ -15,7 +15,7 @@ const IDX=new Map();
 const db=()=>new Promise((res,rej)=>{const r=indexedDB.open("imp-booktext",1);r.onupgradeneeded=()=>r.result.createObjectStore("t",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function cacheGet(id){try{const d=await db();return await new Promise(r=>{const q=d.transaction("t").objectStore("t").get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(_){return null}}
 async function cachePut(o){try{const d=await db();d.transaction("t","readwrite").objectStore("t").put(o)}catch(_){}}
-const fixSig=b=>JSON.stringify(b.fix||null)+"|"+(b.ocrv||0)+"|"+Object.keys(b.ocr||{}).length+"|"+Object.keys(b.wfix||{}).length;          // cartea → textul ei pe pagini (se păstrează cât e deschisă aplicația)
+const fixSig=b=>JSON.stringify(b.fix||null)+"|"+(b.ocrv||0)+"|"+Object.keys(b.ocr||{}).length+"|"+Object.keys(b.wfix||{}).length+"|"+Object.keys(b.wrep||{}).length;          // cartea → textul ei pe pagini (se păstrează cât e deschisă aplicația)
 let panel=null,busy=false,ctrl=null;
 
 // ── textul cărții, pagină cu pagină (aceleași paragrafe ca în modul text) ──
@@ -35,7 +35,7 @@ async function index(onProg){
       let paras=[];
       try{const pg=await R.doc.getPage(n),tc=await pg.getTextContent();paras=textToParas(tc.items)}catch(_){}
       if(!paras.length&&R.b.ocr&&R.b.ocr[n])paras=R.b.ocr[n].slice();
-      if(window.roFix)paras=paras.map(p=>roFix(p,R.b.fix,R.b.wfix));
+      if(window.roFix)paras=paras.map(p=>roFix(p,R.b.fix,R.b.wfix,R.b.wrep));
       I.pages[n-1]={n,paras,f:paras.map(fold)};
       if(onProg&&(n%8===0||n===N))onProg(n,N);
     }
@@ -446,13 +446,16 @@ function aiList(R){
     const x=ev.target.closest("[data-aix]");if(x){const w=x.dataset.aix;delete R.b.wai[w];if(R.b.wfix)delete R.b.wfix[w];R.b.wkeep=[...new Set([...(R.b.wkeep||[]),w])];bk.put(R.b).catch(()=>{});ch=1;draw()}});
 }
 // ── corectează un cuvânt găsit de tine: atingi cuvântul → „Corectează” → AI + dicționar → se schimbă în toată cartea ──
-async function fixWord(raw,ctx){
+async function fixWord(raw,ctx,ci){
   const R=RD;if(!R||!window.RoFix)return;
   let D=null;try{D=await RoFix.dict()}catch(_){}
   const toks=String(raw||"").match(/\p{L}+/gu)||[];if(!toks.length)return;
   // dintr-o selecție mai lungă îl luăm pe primul cuvânt care nu există
   const tok=(D&&toks.find(t=>!(D.get(t.toLowerCase())<RoFix.CORE)))||toks[0],w=tok.toLowerCase();
-  const back=Object.entries(R.b.wfix||{}).find(([k,v])=>v===w);       // e deja un cuvânt corectat?
+  const back=(()=>{const x=Object.entries(R.b.wfix||{}).find(([k,v])=>v===w);if(x)return x;const y=Object.entries(R.b.wrep||{}).find(([k,v])=>v.toLowerCase()===w);return y?["\u0000"+y[0],y[1]]:null})();       // e deja un cuvânt corectat?
+  // bucata exactă de text atinsă (cu tot cu eventuale semne invizibile), ca înlocuirea să prindă sigur
+  const run=(()=>{const t=String(ctx||""),stop=/[\s.,;:!?„”"«»()\[\]…—–\-]/;let i=ci!=null&&ci>=0?ci:t.indexOf(tok);if(i<0)return null;
+    let a=i,b=i;while(a>0&&!stop.test(t[a-1]))a--;while(b<t.length&&!stop.test(t[b]))b++;const r=t.slice(a,b);return r&&r.length<40?r:null})();
   const sent=(()=>{const t=String(ctx||"");const i=t.toLowerCase().indexOf(w);if(i<0)return t.slice(0,220);const a=Math.max(0,t.lastIndexOf(".",i-1)+1,i-140),b=Math.min(t.length,(t.indexOf(".",i+w.length)+1)||t.length,i+160);return t.slice(a,b).trim()})();
   const dict=D?RoFix.gen(w,D).slice(0,4).map(x=>x.c):[];
   let ai=null,aiState=window.Gemini&&Gemini.has()?"load":"none",val=dict[0]||w;
@@ -460,7 +463,8 @@ async function fixWord(raw,ctx){
   const hl=e(sent).replace(new RegExp(`(^|[^\\p{L}])(${e(tok).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")})(?=[^\\p{L}]|$)`,"u"),"$1<mark>$2</mark>");
   const draw=()=>{m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>✏️ Corectează „${e(tok)}”</h3>
     ${sent?`<p class="fw-ctx">${hl}</p>`:""}
-    ${back?`<p class="note">E deja corectat: în carte era „<b>${e(back[0])}</b>”. <button class="fw-undo" id="fw-undo">Scoate corectura</button></p>`:""}
+    ${run&&run!==tok?`<p class="note">În text, cuvântul are semne ascunse în el („${e([...run].map(ch=>/\p{L}/u.test(ch)?ch:"·").join(""))}”). Îl înlocuiesc exact pe acesta.</p>`:""}
+    ${back?`<p class="note">E deja corectat: în carte era „<b>${e(back[0].replace("\u0000",""))}</b>”. <button class="fw-undo" id="fw-undo">Scoate corectura</button></p>`:""}
     <div class="fa-h">Propuneri</div>
     <div class="sc-c fw-sug">${aiState==="load"?`<span class="fw-ai"><i class="ai-sp"></i> Gemini se uită…</span>`:""}${ai&&ai.c&&ai.c!==w?`<button data-fv="${e(ai.c)}" aria-pressed="${val===ai.c}">✨ ${e(ai.c)}</button>`:""}${dict.filter(c=>!ai||c!==ai.c).map(c=>`<button data-fv="${e(c)}" aria-pressed="${val===c}">${e(c)}</button>`).join("")}${!dict.length&&aiState!=="load"&&!(ai&&ai.c&&ai.c!==w)?`<small class="muted">nicio propunere, scrie-l tu mai jos</small>`:""}</div>
     ${ai&&ai.ok?`<p class="note">Gemini crede că „${e(tok)}” e scris corect aici.</p>`:""}${aiState==="err"?`<p class="note">Gemini nu a răspuns acum; alege din dicționar sau scrie-l tu.</p>`:""}
@@ -474,9 +478,17 @@ async function fixWord(raw,ctx){
   m.addEventListener("click",ev=>{
     if(ev.target===m||ev.target.closest("[data-x]")){shut();return}
     const f=ev.target.closest("[data-fv]");if(f){val=f.dataset.fv;draw();return}
+    if(ev.target.closest("#fw-undo")&&back[0][0]==="\u0000"){delete R.b.wrep[back[0].slice(1)];bk.put(R.b).catch(()=>{});shut();relayout();toast("Corectura a fost scoasă");return}
     if(ev.target.closest("#fw-undo")){delete R.b.wfix[back[0]];if(R.b.wai)delete R.b.wai[back[0]];R.b.wkeep=[...new Set([...(R.b.wkeep||[]),back[0]])];bk.put(R.b).catch(()=>{});shut();relayout();toast("Corectura a fost scoasă");return}
     if(ev.target.closest("#fw-ok")){const c=(val||"").toLowerCase();if(!c||!/^[\p{L}-]+$/u.test(c)){toast("Scrie un singur cuvânt");return}if(c===w){shut();return}
-      const base=back?back[0]:w;R.b.wfix=Object.assign({},R.b.wfix||{},{[base]:c});R.b.wman=Object.assign({},R.b.wman||{},{[base]:c});
+      const base=back&&back[0][0]!=="\u0000"?back[0]:w;R.b.wfix=Object.assign({},R.b.wfix||{},{[base]:c});R.b.wman=Object.assign({},R.b.wman||{},{[base]:c});
+      if(run&&run.toLowerCase()!==c){const cc=run[0]!==run[0].toLowerCase()?c[0].toUpperCase()+c.slice(1):c;
+        // cuvânt rupt în două de un spațiu („câș ga”): dacă împreună dau cuvântul corect, le unim
+        const t=String(ctx||""),at=t.indexOf(run,Math.max(0,(ci||0)-run.length)),nxt=(t.slice(at+run.length).match(/^\s+(\p{L}+)/u)||[])[1],prv=(t.slice(0,at).match(/(\p{L}+)\s+$/u)||[])[1];
+        const lc=c,L=s=>s.toLowerCase();
+        if(nxt&&lc.endsWith(L(nxt))&&lc.startsWith(L(run).slice(0,1))&&subseq(L(run+nxt),lc)){R.b.wrep=Object.assign({},R.b.wrep||{},{[t.slice(at,t.indexOf(nxt,at+run.length)+nxt.length)]:cc});delete R.b.wfix[base];delete R.b.wman[base]}
+        else if(prv&&lc.startsWith(L(prv))&&subseq(L(prv+run),lc)){const st=t.lastIndexOf(prv,at);R.b.wrep=Object.assign({},R.b.wrep||{},{[t.slice(st,at+run.length)]:(prv[0]!==prv[0].toLowerCase()?c[0].toUpperCase()+c.slice(1):c)});delete R.b.wfix[base];delete R.b.wman[base]}
+        else R.b.wrep=Object.assign({},R.b.wrep||{},{[run]:cc})}
       R.b.wkeep=(R.b.wkeep||[]).filter(x=>x!==base);bk.put(R.b).catch(()=>{});shut();relayout();toast(`„${tok}” → „${c}” în toată cartea`)}
   });
   if(aiState==="load"){
