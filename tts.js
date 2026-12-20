@@ -1,5 +1,6 @@
 // IMPERIUM — Carte audio: cititorul îți citește cartea cu voce, de unde ai rămas.
-// Două voci: Gemini (naturală, prin cheia gratuită, merge și cu ecranul blocat) sau vocea iPhone (fără internet).
+// Trei voci: Gemini (naturală, cheia gratuită, cu limită pe zi), vocea de pe telefon (Piper, fără limită, fără internet după descărcare)
+// sau vocea iPhone. Gemini și cea de pe telefon merg și cu ecranul blocat.
 // Paragraful citit se luminează. „Mod mașină”: ecran negru, butoane mari, ecranul nu se stinge.
 (function(){
 const $t=id=>document.getElementById(id);
@@ -10,6 +11,29 @@ const STY={wise:["🧙 Bătrân înțelept","Un bătrân înțelept, cu voce gra
   calm:["📖 Narator calm","Narator de carte audio: calm, clar, cald, ritm moderat."],nat:["🎙 Natural",""]};
 const st=()=>{S.tts=S.tts||{};const T=S.tts;if(!T.rate)T.rate=1;if(!T.sty){T.sty="wise";if(!T.gvPick)T.gv="Algenib"}if(!T.gv)T.gv="Algenib";if(!T.eng)T.eng=window.Gemini&&Gemini.has()?"gem":"ios";return T};
 const gem=()=>st().eng==="gem"&&window.Gemini&&Gemini.has();
+const loc=()=>st().eng==="loc"||!!(P&&P.forceLoc&&st().eng==="gem");
+const aud=()=>gem()||loc();
+// cum sună vocea de pe telefon pe fiecare stil: ritm (len), cât de grav (deep: o coborâm puțin), pauza dintre propoziții
+const LST={wise:{len:1.08,deep:.87,gap:.5,noise:.5},calm:{len:1.04,deep:.95,gap:.38,noise:.55},nat:{len:1,deep:1,gap:.3,noise:.6}};
+// ── motorul de pe telefon (piper-worker.js) ──
+const Local=(()=>{let w=null,seq=0,ok=null;const cb=new Map();
+  function wk(){if(w)return w;w=new Worker("piper-worker.js");
+    w.onmessage=ev=>{const m=ev.data;if(m.t==="prog"){Local.prog=m;if(Local.onprog)Local.onprog(m);return}
+      const c=cb.get(m.id);if(!c)return;cb.delete(m.id);m.t==="err"?c[1](new Error(m.msg)):c[0](m)};
+    w.onerror=ev=>{for(const[,c] of cb)c[1](new Error("Motorul vocii de pe telefon s-a oprit"));cb.clear();w=null;ev.preventDefault&&ev.preventDefault()};return w}
+  const ask=m=>new Promise((res,rej)=>{const id=++seq;cb.set(id,[res,rej]);wk().postMessage({...m,id})});
+  return {prog:null,onprog:null,
+    has:async()=>{if(ok)return true;try{ok=(await ask({t:"status"})).ok}catch(_){ok=false}return ok},
+    get ok(){return !!ok},
+    load:async()=>{await ask({t:"load"});ok=true},
+    remove:async()=>{await ask({t:"remove"});ok=false},
+    synth:async(text)=>{const o=LST[st().sty]||LST.wise,m=await ask({t:"synth",text,len:o.len,noise:o.noise,gap:o.gap});return wavF(m.pcm,Math.round(m.sr*o.deep))}};
+})();
+// Float32 → WAV; o rată mai mică în antet = voce mai gravă și puțin mai rară (efectul de „bătrân”)
+function wavF(f,rate){const b=new ArrayBuffer(44+f.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,"RIFF");v.setUint32(4,36+f.length*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,f.length*2,true);
+  for(let i=0,o=44;i<f.length;i++,o+=2){const x=Math.max(-1,Math.min(1,f[i]));v.setInt16(o,x<0?x*32768:x*32767,true)}
+  return new Blob([b],{type:"audio/wav"})}
 // vocile Gemini (descrierile sunt ale Google)
 const GV=[["Algenib","bărbat · grav, răgușit (bătrân înțelept)"],["Charon","bărbat · calm, explicativ"],["Orus","bărbat · ferm"],["Iapetus","bărbat · clar"],["Sadaltager","bărbat · cunoscător"],["Achird","bărbat · prietenos"],
   ["Gacrux","femeie · matură"],["Sulafat","femeie · caldă"],["Vindemiatrix","femeie · blândă"],["Kore","femeie · fermă"],["Aoede","femeie · lejeră"],["Achernar","femeie · moale"]];
@@ -54,12 +78,13 @@ async function chunkAt(pos){
     const sents=pg[p];
     if(s>=sents.length){p++;s=0;continue}
     const t=sents[s],len=txt.join(" ").length;
-    if(len&&len+t.length>900)break;
+    const big=loc()?480:900,small=loc()?260:500;
+    if(len&&len+t.length>big)break;
     txt.push(t);parts.push({n,p,len});s++;
-    if(s>=sents.length&&len+t.length>500){p++;s=0;break}
+    if(s>=sents.length&&len+t.length>small){p++;s=0;break}
   }
   if(!txt.length)return null;
-  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${st().gv}:${st().sty}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
+  return {key:`${R.b.id}:${pos.n}:${pos.p}:${pos.s}:${loc()?"loc":st().gv}:${st().sty}`,start:pos,next:{n,p,s},text:txt.join(" "),parts};
 }
 // ── motorul Gemini: <audio> (merge și cu ecranul blocat, cu butoane pe ecranul de blocare) ──
 const BL=new Map();
@@ -72,7 +97,7 @@ function au(){if(audio)return audio;audio=new Audio();audio.setAttribute("playsi
   return audio}
 function gen(ch){
   if(BL.has(ch.key))return BL.get(ch.key);
-  const pr=Gemini.tts({text:ch.text,voice:st().gv,style:(STY[st().sty]||STY.wise)[1]}).then(b=>URL.createObjectURL(b));
+  const pr=(loc()?Local.synth(ch.text):Gemini.tts({text:ch.text,voice:st().gv,style:(STY[st().sty]||STY.wise)[1]})).then(b=>URL.createObjectURL(b));
   BL.set(ch.key,pr);pr.catch(()=>BL.delete(ch.key));
   if(BL.size>12){const k=BL.keys().next().value;const v=BL.get(k);BL.delete(k);v.then(u=>URL.revokeObjectURL(u)).catch(()=>{})}
   return pr;
@@ -84,13 +109,15 @@ async function playGem(){
   const ch=await chunkAt(P.pos);if(!P||P.tok!==my)return;
   if(!ch){stop("Ai ajuns la sfârșitul cărții. 🎉");return}
   P.cur=ch;P.n=ch.start.n;P.p=ch.start.p;P.hn=ch.start.n;P.hp=ch.start.p;savePos(ch.start.n,ch.start.p);mark(ch.start.p);
-  P.wait=BL.has(ch.key)?"":"Gemini pregătește vocea…";ui();
+  P.wait=BL.has(ch.key)?"":loc()?(Local.ok?"Se pregătește vocea…":"Pornesc vocea de pe telefon…"):"Gemini pregătește vocea…";ui();
   let url;
   for(let tr=0;tr<5;tr++){
     try{url=await gen(ch);break}
     catch(err){if(!P||P.tok!==my)return;
+      // limita Google atinsă: dacă vocea de pe telefon e descărcată, continuăm cu ea, fără pauză
+      if(err.status===429&&!loc()&&await Local.has()){if(!P||P.tok!==my)return;P.forceLoc=true;toast("Limita Google s-a atins. Continui cu vocea de pe telefon (fără limită).");playGem();return}
       if(err.status===429){P.wait="Limita gratuită Google: aștept 30 s…";ui();await new Promise(r=>setTimeout(r,30000));if(!P||P.tok!==my)return;continue}
-      P.wait="";pauseAll();toast(err.message||"Vocea Gemini nu merge acum");return}
+      P.wait="";pauseAll();toast(err.message||(loc()?"Vocea de pe telefon nu merge acum":"Vocea Gemini nu merge acum"));return}
   }
   if(!P||P.tok!==my||!url)return;
   P.wait="";P.err=0;const a=au();a.src=url;a.playbackRate=st().rate;a.play().catch(()=>{if(P){P.playing=false;ui()}});
@@ -132,7 +159,7 @@ function keySheet(){
   m.addEventListener("click",ev=>{if(ev.target===m)shut()});Gemini.wire(m,()=>{shut();st().eng="gem";save();if(P){P.playing=true;go()}});
 }
 // ── comenzi comune ──
-const go=()=>gem()?playGem():playIos();
+const go=()=>aud()?playGem():playIos();
 async function wake(on){
   try{if(on&&"wakeLock" in navigator&&P&&!P.wake){P.wake=await navigator.wakeLock.request("screen");P.wake.addEventListener("release",()=>{if(P)P.wake=null})}
     else if(!on&&P&&P.wake){P.wake.release();P.wake=null}}catch(_){}
@@ -153,16 +180,18 @@ function start(){
   P={R:RD,pos:{n:a.n||RD.cur||1,p:a.m==="text"&&a.p!=null?a.p:0,s:0},n:a.n||RD.cur||1,p:0,playing:true};
   // iPhone dă voie la sunet doar dintr-o atingere: „deblocăm” acum ambele motoare
   const A=au();A.src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";A.play().catch(()=>{});
-  if(SS&&!gem()){SS.cancel();const w=new SpeechSynthesisUtterance(" ");w.volume=0;SS.speak(w)}
+  if(SS&&!aud()){SS.cancel();const w=new SpeechSynthesisUtterance(" ");w.volume=0;SS.speak(w)}
   if(window.Music)Music.duck(true);
-  wake(true);bar();go();
+  wake(true);bar();
+  if(st().eng==="loc"){Local.has().then(ok=>{if(!P)return;if(ok)go();else{P.playing=false;ui();settings();toast("Descarcă întâi vocea de pe telefon (o singură dată)")}});return}
+  go();
 }
 function pauseAll(){if(!P)return;P.playing=false;P.tok=(P.tok||0)+1;try{SS&&SS.cancel()}catch(_){}if(audio)audio.pause();wake(false);if(window.Music)Music.duck(false);ui()}
 function toggle(){
   if(!P)return;
   if(P.playing){pauseAll();return}
   P.playing=true;wake(true);if(window.Music)Music.duck(true);
-  if(gem()&&audio&&P.cur&&P.cur.key&&audio.src&&!audio.ended&&audio.currentTime>0){audio.play().catch(()=>{});ui();return}
+  if(aud()&&audio&&P.cur&&P.cur.key&&audio.src&&!audio.ended&&audio.currentTime>0){audio.play().catch(()=>{});ui();return}
   go();ui();
 }
 function skip(d){if(!P)return;P.tok=(P.tok||0)+1;try{SS&&SS.cancel()}catch(_){}if(audio)audio.pause();
@@ -179,7 +208,7 @@ function stop(msg){
   try{navigator.mediaSession.metadata=null}catch(_){}
   if(msg)toast(msg);
 }
-function setRate(r){st().rate=r;save();if(audio)audio.playbackRate=r;if(P&&P.playing&&!gem()&&SS){P.tok++;SS.cancel();playIos()}ui()}
+function setRate(r){st().rate=r;save();if(audio)audio.playbackRate=r;if(P&&P.playing&&!aud()&&SS){P.tok++;SS.cancel();playIos()}ui()}
 function sleep(min){if(!P)return;P.end=min?Date.now()+min*60000:null;toast(min?`Se oprește singur peste ${min} min`:"Fără cronometru");ui()}
 const left=()=>P&&P.end?Math.max(0,Math.ceil((P.end-Date.now())/60000)):0;
 function bar(){
@@ -201,7 +230,7 @@ function ui(){
   if(!P)return;const v=voice();
   const pg=$t("tt-pg"),sub=$t("tt-sub");
   if(pg)pg.textContent=`Pagina ${P.n} din ${P.R.doc.numPages}`;
-  if(sub)sub.textContent=P.wait||`${gem()?"Gemini · "+st().gv:(v?v.name:"voce iPhone")} · ${st().rate}×${P.end?` · ⏾ ${left()} min`:""}`;
+  if(sub)sub.textContent=P.wait||`${loc()?"Pe telefon · Mihai · "+(STY[st().sty]||STY.wise)[0].replace(/^\S+ /,""):gem()?"Gemini · "+st().gv:(v?v.name:"voce iPhone")} · ${st().rate}×${P.end?` · ⏾ ${left()} min`:""}`;
   const cp=$t("tc-pg");if(cp)cp.textContent=P.wait||`Pagina ${P.n} din ${P.R.doc.numPages}${P.end?` · se oprește în ${left()} min`:""}`;
   const cs=$t("tc-s");if(cs)cs.textContent=P.cur&&P.cur.text?P.cur.text.slice(0,180)+(P.cur.text.length>180?"…":""):"";
   if("mediaSession" in navigator)try{navigator.mediaSession.playbackState=pp?"playing":"paused"}catch(_){}
@@ -222,47 +251,72 @@ function car(){
 }
 function drawVoices(){
   const box=$t("tt-vs");if(!box)return;const T=st();
+  if(T.eng==="loc"){box.innerHTML=`<button data-lv aria-pressed="true"><b>Mihai</b><small>bărbat · română · pe telefon</small></button>`;return}
   if(T.eng==="gem"){box.innerHTML=GV.map(([n,d])=>`<button data-gv="${n}" aria-pressed="${T.gv===n}"><b>${n}</b><small>${d}</small></button>`).join("");return}
   const cur=voice(),V=roFirst();
   box.innerHTML=V.length?V.slice(0,40).map(v=>`<button data-vu="${e(v.voiceURI)}" aria-pressed="${cur&&cur.voiceURI===v.voiceURI}"><b>${e(v.name)}</b><small>${e(v.lang)}${/^ro/i.test(v.lang)?" · română":""}</small></button>`).join(""):`<p class="note">Se încarcă vocile…</p>`;
 }
 let sample=null;
 async function preview(name){
+  if(st().eng==="loc"){if(!(await Local.has()))return;try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Local.synth("Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.");sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}catch(err){toast(err.message||"Nu pot reda mostra acum")}return}
   if(!(window.Gemini&&Gemini.has()))return;
   try{if(sample)sample.pause();toast("Ascultă mostra…");const b=await Gemini.tts({text:"Bună, dragul meu. Eu sunt vocea care îți va citi cartea. Hai să începem, încet, cu răbdare.",voice:name,style:(STY[st().sty]||STY.wise)[1]});sample=new Audio(URL.createObjectURL(b));sample.play().catch(()=>{})}
   catch(err){toast(err.message||"Nu pot reda mostra acum")}
 }
+// cardul vocii de pe telefon: descărcare (o singură dată), progres, ștergere
+let dling=false;
+async function locCard(){
+  const box=$t("tt-loc");if(!box)return;const T=st();
+  if(dling){const p=Local.prog;box.innerHTML=`<p><b>Descarc vocea de pe telefon…</b> ${p&&p.mb?p.mb+" MB din ~92":""}</p><div class="tt-prog"><i style="width:${Math.round((p&&p.p||0)*100)}%"></i></div><p class="note">Poți închide fereastra; continuă în fundal cât aplicația e deschisă.</p>`;return}
+  const ok=await Local.has();if(!$t("tt-loc")||dling)return;
+  if(ok){box.innerHTML=T.eng==="loc"?`<p>✅ Vocea de pe telefon e descărcată. Fără limită, merge și fără internet.</p><button class="btn ghost" data-lrm>Șterge vocea (~90 MB)</button>`:`<p>✅ Vocea de pe telefon e descărcată: când Gemini atinge limita, cititorul continuă singur cu ea.</p>`;return}
+  box.innerHTML=`<p><b>${T.eng==="loc"?"Vocea de pe telefon trebuie descărcată o singură dată":"Rezervă fără limită"}</b> (~92 MB, mai bine pe Wi-Fi). ${T.eng==="loc"?"După aceea citește fără limită și fără internet.":"Descarc-o și, când Gemini atinge limita, cititorul continuă singur cu ea."}</p><button class="btn" data-ldl>⬇︎ Descarcă vocea</button>`;
+}
+async function dlLocal(){
+  if(dling)return;dling=true;Local.onprog=()=>locCard();locCard();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+    await Local.load();dling=false;toast("Vocea de pe telefon e gata 🎉");locCard();
+    if(st().eng==="loc"){if(P&&!P.playing){P.playing=true;wake(true);if(window.Music)Music.duck(true);go()}else if(!P)preview()}}
+  catch(err){dling=false;locCard();toast("Descărcarea nu a mers: "+(err.message||"verifică internetul")+". Încearcă din nou.")}
+  Local.onprog=null;
+}
 function settings(){
   const T=st(),m=document.createElement("div");m.className="gsheet ttsheet";
   const draw=()=>{m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>🎧 Vocea cititorului</h3>
-    <div class="tc-rate tt-rates tt-eng"><button data-eng="gem" aria-pressed="${T.eng==="gem"}">✨ Gemini · naturală</button><button data-eng="ios" aria-pressed="${T.eng==="ios"}">📱 iPhone · fără internet</button></div>
+    <div class="tc-rate tt-rates tt-eng"><button data-eng="loc" aria-pressed="${T.eng==="loc"}">🧙 Pe telefon · fără limită</button><button data-eng="gem" aria-pressed="${T.eng==="gem"}">✨ Gemini · cu limită/zi</button><button data-eng="ios" aria-pressed="${T.eng==="ios"}">📱 iPhone</button></div>
+    ${T.eng==="loc"||T.eng==="gem"?`<div class="bf-card tt-loc" id="tt-loc"></div>`:""}
     ${T.eng==="gem"&&!(window.Gemini&&Gemini.has())?`<div class="bf-card">${Gemini.form("<p>Vocea Gemini are nevoie de cheia gratuită (aceeași ca la lupă).</p>")}</div>`:""}
-    ${T.eng==="gem"?`<div class="fa-h">Cum să sune</div><div class="tc-rate tt-rates">${Object.entries(STY).map(([k,[l]])=>`<button data-sty="${k}" aria-pressed="${T.sty===k}">${l}</button>`).join("")}</div>`:""}
+    ${T.eng==="gem"||T.eng==="loc"?`<div class="fa-h">Cum să sune</div><div class="tc-rate tt-rates">${Object.entries(STY).map(([k,[l]])=>`<button data-sty="${k}" aria-pressed="${T.sty===k}">${l}</button>`).join("")}</div>`:""}
     <div class="fa-h">Muzica de fundal cât citește vocea</div><div class="tc-rate tt-rates">${[[0,"Oprită"],[.08,"Foarte încet"],[.15,"Încet"],[.3,"Mai tare"]].map(([v,l])=>`<button data-dk="${v}" aria-pressed="${(S.music.duckLv!=null?S.music.duckLv:.15)===v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Viteza</div><div class="tc-rate tt-rates">${[.8,.9,1,1.15,1.3,1.5].map(r=>`<button data-rate="${r}" aria-pressed="${T.rate===r}">${r}×</button>`).join("")}</div>
     <div class="fa-h">Cronometru de somn</div><div class="tc-rate tt-rates">${[[0,"Fără"],[15,"15 min"],[30,"30 min"],[60,"60 min"]].map(([v,l])=>`<button data-sl="${v}">${l}</button>`).join("")}</div>
     <div class="fa-h">Voci (atinge ca s-o asculți)</div><div class="tt-vs" id="tt-vs"></div>
-    <p class="note">${T.eng==="gem"?"Vocea Gemini se face pe serverele Google, câte o bucată de vreun minut, pregătită dinainte ca să nu fie pauze. Merge și cu ecranul blocat, cu butoane pe ecranul de blocare. Are nevoie de internet; varianta gratuită are o limită pe zi.":"Vocea iPhone merge fără internet, dar în aplicațiile de pe ecranul principal uneori nu se aude. Pentru o voce mai bună: Setări → Accesibilitate → Conținut vorbit → Voci → Română → „Îmbunătățită”."}</p>
-    <div class="hadd-b"><button class="btn" data-x>Gata</button></div></div>`;drawVoices();if(window.Gemini)Gemini.wire(m,()=>draw())};
+    <p class="note">${T.eng==="loc"?"Vocea de pe telefon e o rețea neuronală care rulează chiar pe iPhone: fără limită, fără cont, merge și fără internet după descărcare, și cu ecranul blocat. Bătrânul înțelept = vocea Mihai, puțin mai gravă, mai rară, cu pauze mai lungi.":T.eng==="gem"?"Vocea Gemini se face pe serverele Google, câte o bucată de vreun minut, pregătită dinainte. Varianta gratuită are o limită pe zi; dacă ai descărcat vocea de pe telefon, când se atinge limita cititorul continuă singur cu ea.":"Vocea iPhone merge fără internet, dar în aplicațiile de pe ecranul principal uneori nu se aude. Pentru o voce mai bună: Setări → Accesibilitate → Conținut vorbit → Voci → Română → „Îmbunătățită”."}</p>
+    <div class="hadd-b"><button class="btn" data-x>Gata</button></div></div>`;drawVoices();setTimeout(locCard,0);if(window.Gemini)Gemini.wire(m,()=>draw())};
   draw();document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
   m.addEventListener("click",ev=>{
     if(ev.target===m||ev.target.closest("[data-x]")){shut();return}
-    const en=ev.target.closest("[data-eng]");if(en){const was=P&&P.playing;if(P){pauseAll();P.pos=P.cur&&P.cur.start||P.pos;P.cur=null}T.eng=en.dataset.eng;save();draw();ui();if(was&&(T.eng==="ios"||Gemini.has())){P.playing=true;go()}return}
+    if(ev.target.closest("[data-ldl]")){dlLocal();return}
+    if(ev.target.closest("[data-lrm]")){if(confirm("Ștergi vocea de pe telefon (~90 MB)? O poți descărca din nou oricând.")){Local.remove().then(()=>{toast("Vocea de pe telefon a fost ștearsă");locCard()})}return}
+    const en=ev.target.closest("[data-eng]");if(en){const was=P&&P.playing;if(P){pauseAll();P.pos=P.cur&&P.cur.start||P.pos;P.cur=null;P.forceLoc=false}T.eng=en.dataset.eng;save();draw();ui();
+      if(T.eng==="loc"){Local.has().then(ok=>{if(ok){if(was){P.playing=true;go()}else preview()}})}
+      else if(was&&(T.eng==="ios"||Gemini.has())){P.playing=true;go()}return}
     const r=ev.target.closest("[data-rate]");if(r){setRate(+r.dataset.rate);m.querySelectorAll("[data-rate]").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.rate===T.rate));return}
     const sl=ev.target.closest("[data-sl]");if(sl){sleep(+sl.dataset.sl);m.querySelectorAll("[data-sl]").forEach(x=>x.setAttribute("aria-pressed",x===sl));return}
     const sy=ev.target.closest("[data-sty]");if(sy){T.sty=sy.dataset.sty;save();m.querySelectorAll("[data-sty]").forEach(x=>x.setAttribute("aria-pressed",x===sy));
-      if(P&&P.playing&&gem()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);return}
+      if(P&&P.playing&&aud()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);return}
     const dk=ev.target.closest("[data-dk]");if(dk){S.music.duckLv=+dk.dataset.dk;save();m.querySelectorAll("[data-dk]").forEach(x=>x.setAttribute("aria-pressed",x===dk));if(window.Music&&P&&P.playing)Music.duck(true);return}
     const g=ev.target.closest("[data-gv]");if(g){T.gv=g.dataset.gv;T.gvPick=1;save();drawVoices();
       if(P&&P.playing&&gem()){P.pos=P.cur&&P.cur.start||P.pos;if(audio)audio.pause();playGem()}else preview(T.gv);ui();return}
+    if(ev.target.closest("[data-lv]")){preview();return}
     const vu=ev.target.closest("[data-vu]");if(vu){T.voice=vu.dataset.vu;save();drawVoices();
       if(P&&P.playing&&!gem()&&SS){P.tok++;SS.cancel();playIos()}
       else if(SS){SS.cancel();const u=new SpeechSynthesisUtterance("Bună, eu îți voi citi cartea.");const v=voice();if(v){u.voice=v;u.lang=v.lang}u.rate=T.rate;SS.speak(u)}
       ui()}
   });
 }
-document.addEventListener("visibilitychange",()=>{if(!P||document.hidden||!P.playing)return;wake(true);if(!gem()&&SS&&!SS.speaking){P.tok++;playIos()}});
+document.addEventListener("visibilitychange",()=>{if(!P||document.hidden||!P.playing)return;wake(true);if(!aud()&&SS&&!SS.speaking){P.tok++;playIos()}});
 setInterval(()=>{if(P){ui();if(P.end&&Date.now()>=P.end&&P.playing)stop("Cronometrul de somn s-a terminat. Noapte bună!")}},20000);
 window.TTS={start,stop,toggle,get on(){return !!P}};
 })();
