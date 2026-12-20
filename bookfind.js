@@ -309,7 +309,7 @@ async function wordSheet(){
 // ── reparare automată, în fundal, la prima deschidere a cărții ──
 // 1) semne ciudate în cuvinte (ligaturi fără literă) → înlocuirea care dă cuvinte românești
 // 2) litere care lipsesc din multe cuvinte des folosite (de ex. „fi”, „fl”, „f”) → completate din dicționar
-const AUTOV=2;
+const AUTOV=3;   // crește când se îmbunătățește detecția, ca să verifice din nou cărțile deja deschise
 async function autoRepair(){
   const R=RD;if(!R||!window.RoFix||(R.b.wAuto||0)>=AUTOV)return;
   let D,I;try{[D,I]=await Promise.all([RoFix.dict(),index()])}catch(_){return}

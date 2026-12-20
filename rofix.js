@@ -50,7 +50,8 @@ async function dict(){
   const L=(await r.text()).split("\n"),m=new Map();L.forEach((w,i)=>{if(w&&!m.has(w))m.set(w,i)});
   DICT=m;return m;
 }
-const ALPHA=[..."abcdefghijklmnopqrstuvwxyzăâîșț"],PAIRS=["fi","fl","ff","ft","ffi","ffl"];
+// ligaturile tipografice care se pierd des din PDF-uri: fi, fl, ff, ti, tt, tf, ft…
+const ALPHA=[..."abcdefghijklmnopqrstuvwxyzăâîșț"],PAIRS=["fi","fl","ff","ft","ffi","ffl","ti","tt","tf","tti","tz","th","ct","st","fj","fb","fh","fk"],PSET=new Set(PAIRS);
 // caută ce literă lipsește de obicei din cuvintele necunoscute ale cărții
 function analyze(texts,D){
   const cnt=new Map();
@@ -83,10 +84,11 @@ function plan(A,D,keys){
 function choose(A){
   const C=[...A.by.entries()].map(([k,L])=>({k,c:L.filter(x=>x.r<2000).reduce((a,x)=>a+x.n,0)})).sort((a,b)=>b.c-a.c);
   if(!C.length)return [];const top=C[0].c;
-  return C.filter(x=>x.c>=12&&x.c/A.total>=.001&&x.c>=top*.3).slice(0,4).map(x=>x.k);
+  // ligaturile (două litere deodată) aproape niciodată nu repară din întâmplare, așa că le ajunge un prag mai mic
+  return C.filter(x=>PSET.has(x.k)?(x.c>=5&&x.c/A.total>=.0002):(x.c>=12&&x.c/A.total>=.001&&x.c>=top*.3)).slice(0,6).map(x=>x.k);
 }
 // un semn ciudat (ex. o ligatură „fi” fără literă): încercăm înlocuiri și păstrăm pe cea care dă cuvinte din dicționar
-const CANDS=["fi","fl","ff","ffi","ffl","f","ă","â","î","ș","ț","t","i","a","s","e",""];
+const CANDS=["fi","fl","ff","ffi","ffl","ft","ti","tt","tf","f","ă","â","î","ș","ț","t","i","a","s","e",""];
 function guessChar(ch,texts,D){
   const esc=ch.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),re=new RegExp(`[\\p{L}${esc}]+`,"gu"),toks=new Map();
   for(const t of texts)for(const m of String(t).match(re)||[])if(m.includes(ch)&&m.length>1)toks.set(m.toLowerCase(),(toks.get(m.toLowerCase())||0)+1);
