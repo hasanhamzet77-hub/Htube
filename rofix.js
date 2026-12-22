@@ -110,6 +110,14 @@ function guessChar(ch,texts,D){
 const TPEN={dia:0,orto:.2,lig:.4,ins:1.6,del:2.2,tra:2.2,sub:2.6,ins2:3.2};
 const OLD={"sînt":"sunt","sîntem":"suntem","sînteți":"sunteți","sîntеti":"sunteți"};
 const DIA={a:["ă","â"],i:["î"],s:["ș"],t:["ț"]};
+let SRT=null;const rev=x=>[...x].reverse().join("");
+function near2(w,D,add){
+  if(!SRT||SRT.D!==D){const a=[...D.keys()].sort((x,y)=>x<y?-1:1),b=[...D.keys()].map(rev).sort((x,y)=>x<y?-1:1);SRT={D,a,b}}
+  const L=w.length,AS=new Set(ALPHA);
+  const range=(A,pre,fn)=>{let lo=0,hi=A.length;while(lo<hi){const k=(lo+hi)>>1;A[k]<pre?lo=k+1:hi=k}for(;lo<A.length&&A[lo].startsWith(pre);lo++)if(A[lo].length===L+2)fn(A[lo])};
+  const ok=c=>{for(let i=0;i<=L;i++)if(c.startsWith(w.slice(0,i))&&c.endsWith(w.slice(i))&&AS.has(c[i])&&AS.has(c[i+1])){add(c,"ins2");return}};
+  const h=L>>1;range(SRT.a,w.slice(0,h),ok);range(SRT.b,rev(w.slice(h)),x=>ok(rev(x)));
+}
 function gen(w,D){
   const out=new Map(),add=(c,t)=>{if(c===w||!D.has(c))return;const r=D.get(c),o=out.get(c);if(!o||TPEN[t]<TPEN[o.t])out.set(c,{c,r,t})};
   // diacritice lipsă: sa → să, inca → încă, stiu → știu
@@ -125,9 +133,10 @@ function gen(w,D){
       if(i<w.length-1)add(w.slice(0,i)+w[i+1]+w[i]+w.slice(i+2),"tra")}
   }
   // două litere lipsă una lângă alta (doar la cuvinte mai lungi, unde nu s-a găsit nimic aproape)
-  if(!out.size&&w.length>=5)for(let i=0;i<=w.length;i++)for(const A of ALPHA)for(const B of ALPHA)add(w.slice(0,i)+A+B+w.slice(i),"ins2");
-  return [...out.values()].map(x=>({...x,s:Math.log(x.r+50)+TPEN[x.t]*2})).sort((a,b)=>a.s-b.s);
+  if(!out.size&&w.length>=5)near2(w,D,add);
+  return [...out.values()].map(x=>({...x,s:Math.log(x.r+50)+TPEN[x.t]*2})).sort((a,b)=>a.s-b.s||a.r-b.r);
 }
+const inWorker=typeof document==="undefined"||!document.body;
 async function scan(texts,D,keep,onProg){
   const cnt=new Map(),cap=new Map(),ctx=new Map();
   texts.forEach((t0,k)=>{const t=String(t0);for(const m of t.matchAll(/\p{L}+/gu)){const tok=m[0],w=tok.toLowerCase();if(w.length>24||clitic(t,m.index,w.length))continue;
@@ -138,7 +147,7 @@ async function scan(texts,D,keep,onProg){
   const total=[...cnt.values()].reduce((a,b)=>a+b,0),rows=[],names=[];
   const U=[...cnt.entries()].filter(([w])=>w.length>=2&&(!D.has(w)||D.get(w)>=CORE)&&!/\d/.test(w)&&!(keep&&keep.includes(w)));
   for(let i=0;i<U.length;i++){const [w,n]=U[i];
-    if(i%150===0){onProg&&onProg(i,U.length);await new Promise(r=>setTimeout(r,0))}     // lăsăm ecranul să respire
+    if(i%150===0){onProg&&onProg(i,U.length);if(!inWorker)await new Promise(r=>setTimeout(r,0))}     // lăsăm ecranul să respire
     if((cap.get(w)||0)/n>.6){names.push({w,n});continue}       // scris mereu cu literă mare: nume propriu, îl lăsăm
     const rw=D.has(w)?D.get(w):1e9,C=gen(w,D).filter(x=>x.r*20<rw).slice(0,4);if(!C.length){names.push({w,n,none:1});continue}
     const b=C[0],gap=C[1]?C[1].s-b.s:9;
@@ -149,6 +158,46 @@ async function scan(texts,D,keep,onProg){
   rows.sort((a,b)=>b.n-a.n);
   return {rows,names,total,unk:U.reduce((a,[,n])=>a+n,0)};
 }
+// ── lucrările grele, făcute în fix-worker.js (sau aici, dacă telefonul nu poate porni un worker) ──
+const jobs={
+  // reparația automată de la prima deschidere: semne ciudate, litere lipsă, cuvinte sigure
+  async repair({texts,keep,fix:fx0},D,prog){
+    if(texts.join(" ").length<1500||badRatio(texts,D)>.35)return {skip:true};      // prea puțin text sau nu e în română
+    const fx=Object.assign({},fx0||{}),nw=[];let n=0;const add={};
+    for(const [ch,o] of Object.entries(odd(texts))){if(o.n<5||fx[ch]!=null)continue;const g=guessChar(ch,texts,D);if(g){fx[ch]=g.to;nw.push(ch)}}
+    if(nw.length)texts=texts.map(t=>{for(const k of nw)t=t.split(k).join(fx[k]);return auto(t)});
+    const A=analyze(texts,D),keys=choose(A);if(keys.length)plan(A,D,keys).forEach(x=>{add[x.w]=x.c;n+=x.n});
+    const S=await scan(texts,D,keep||[],prog);S.rows.forEach(r=>{if(r.auto&&!add[r.w]){add[r.w]=r.auto;n+=r.n}});
+    return {fix:nw.length?fx:null,add,n,keys};
+  },
+  async scan({texts,keep},D,prog){
+    const S=await scan(texts,D,keep||[],prog),A=analyze(texts,D),keys=choose(A);
+    return {rows:S.rows,names:S.names,total:S.total,unk:S.unk,P:keys.length?plan(A,D,keys):[]};
+  },
+  // pentru corectura rapidă cu AI: fiecare cuvânt fără sens o singură dată, cu propoziția în care apare
+  async suspects({texts,keep},D){
+    const K=new Set(keep||[]),M=new Map();
+    for(const t of texts)for(const m of t.matchAll(/\p{L}{2,}/gu)){const tok=m[0],w=tok.toLowerCase();
+      if(D.get(w)<CORE||w.length>24||K.has(w)||clitic(t,m.index,tok.length))continue;
+      const before=t.slice(Math.max(0,m.index-6),m.index).trimEnd(),start=(!before&&m.index<6)||/[.!?…„"»—:]$/.test(before);
+      let o=M.get(w);if(!o)M.set(w,o={w,n:0,cap:0,ctx:[]});o.n++;if(!start&&tok[0]!==w[0])o.cap++;
+      if(o.ctx.length<2){let a=Math.max(0,m.index-75),b=Math.min(t.length,m.index+tok.length+55);while(a>0&&/\p{L}/u.test(t[a-1]))a--;while(b<t.length&&/\p{L}/u.test(t[b]))b++;
+        o.ctx.push(t.slice(a,m.index)+"⟨"+tok+"⟩"+t.slice(m.index+tok.length,b))}}
+    // un cuvânt mai rar, dar care există și nu seamănă cu unul mult mai folosit, e bun: nu-l mai trimitem
+    return [...M.values()].filter(o=>o.cap/o.n<=.6&&(!D.has(o.w)||gen(o.w,D).some(x=>x.r*20<D.get(o.w)))).sort((a,b)=>b.n-a.n);
+  },
+};
+let WK=null,seq=0,idle=0;const CB=new Map();
+function run(t,data,onProg){
+  const here=async()=>jobs[t](data,await dict(),onProg);
+  if(typeof Worker==="undefined")return here();
+  if(!WK)try{WK=new Worker("fix-worker.js");WK.onmessage=ev=>{const m=ev.data,c=CB.get(m.id);if(!c)return;if(m.p){c.prog&&c.prog(...m.p);return}CB.delete(m.id);rest();m.err?c.no(new Error(m.err)):c.ok(m.r)};
+    WK.onerror=ev=>{ev.preventDefault&&ev.preventDefault();const L=[...CB.values()];CB.clear();try{WK.terminate()}catch(_){}WK=null;L.forEach(c=>c.no(new Error("worker")))}}catch(_){return here()}
+  clearTimeout(idle);
+  return new Promise((ok,no)=>{const id=++seq;CB.set(id,{ok,no,prog:onProg});WK.postMessage({...data,t,id})}).catch(err=>err.message==="worker"?here():Promise.reject(err));
+}
+// după un minut fără lucru eliberăm memoria (dicționarul)
+function rest(){clearTimeout(idle);idle=setTimeout(()=>{if(!CB.size&&WK){WK.terminate();WK=null}},60000)}
 // cât de „stricat” pare un text: partea de cuvinte (cu literă mică) care nu sunt în dicționar
 function badRatio(texts,D){let t=0,b=0;for(const s of texts)for(const tok of String(s).match(/\p{L}{2,}/gu)||[]){if(tok[0]!==tok[0].toLowerCase())continue;t++;if(!D.has(tok))b++}return t>40?b/t:0}
 const isOdd=ch=>ch.codePointAt(0)>=128&&!/\s/.test(ch)&&!OK.has(ch);
@@ -193,5 +242,5 @@ function sheet({paras,map,onSave}){
   });
 }
 window.roFix=fix;
-window.RoFix={v:"r5",fix,auto,odd,sheet,dict,analyze,plan,badRatio,words,choose,guessChar,scan,gen,CORE,clitic};
+window.RoFix={v:"r6",jobs,run,fix,auto,odd,sheet,dict,analyze,plan,badRatio,words,choose,guessChar,scan,gen,CORE,clitic};
 })();

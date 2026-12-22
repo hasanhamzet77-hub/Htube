@@ -389,5 +389,5 @@ function settings(){
 }
 document.addEventListener("visibilitychange",()=>{if(!P||document.hidden||!P.playing)return;wake(true);if(!aud()&&SS&&!SS.speaking){P.tok++;playIos()}});
 setInterval(()=>{if(P){ui();if(P.end&&Date.now()>=P.end&&P.playing)stop("Cronometrul de somn s-a terminat. Noapte bună!")}},20000);
-window.TTS={start,stop,toggle,get on(){return !!P}};
+window.TTS={fresh(){PG.clear()},start,stop,toggle,get on(){return !!P}};
 })();

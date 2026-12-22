@@ -4,7 +4,8 @@
 const $b=id=>document.getElementById(id);
 const e=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 // „împăturire” caracter cu caracter (ă→a, ș→s…): păstrează pozițiile, ca să putem colora potrivirile în textul original
-const fold=s=>{let o="";for(const ch of String(s)){const c=ch.normalize("NFD")[0].toLowerCase();o+=c.length===ch.length?c:ch.toLowerCase()}return o};
+const FC=new Map(),fch=ch=>{let r=FC.get(ch);if(r===undefined){const c=ch.normalize("NFD")[0].toLowerCase(),l=ch.toLowerCase();r=c.length===1?c:l.length===1?l:ch;FC.set(ch,r)}return r};
+const fold=s=>String(s).replace(/[^\x00-\x7f]/g,fch).replace(/[A-Z]+/g,x=>x.toLowerCase());
 const STOP=new Set("se sa ma te il le isi iar asa ori cel cea cei cele si sau dar ca ce cum cine unde cand care este sunt fost fie din din in la pe cu de despre pentru prin spre fara asupra intre dupa inainte un una unei unui niste o al ai ale lui lor ei el ea eu tu noi voi mai foarte doar tot toate toti acest aceasta acel acea asta ast cartea carte pagina pagini spune zice explica explicami ma imi iti isi ne va vreau poti te rog the and of to is in what".split(" "));
 const words=q=>fold(q).replace(/[^\p{L}\p{N}\s]/gu," ").split(/\s+/).filter(w=>w.length>2&&!STOP.has(w));
 const isL=c=>!!c&&/[\p{L}\p{N}]/u.test(c);
@@ -15,8 +16,10 @@ const IDX=new Map();
 const db=()=>new Promise((res,rej)=>{const r=indexedDB.open("imp-booktext",1);r.onupgradeneeded=()=>r.result.createObjectStore("t",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function cacheGet(id){try{const d=await db();return await new Promise(r=>{const q=d.transaction("t").objectStore("t").get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(_){return null}}
 async function cachePut(o){try{const d=await db();d.transaction("t","readwrite").objectStore("t").put(o)}catch(_){}}
-const fixSig=b=>JSON.stringify(b.fix||null)+"|"+(b.ocrv||0)+"|"+Object.keys(b.ocr||{}).length+"|"+Object.keys(b.wfix||{}).length+"|"+Object.keys(b.wrep||{}).length;          // cartea → textul ei pe pagini (se păstrează cât e deschisă aplicația)
 let panel=null,busy=false,ctrl=null;
+// textul brut din PDF se citește o singură dată și se păstrează pe telefon; corecturile se aplică peste el, în bucăți mici
+const RAWV="raw1",RAW=new Map(),tick=()=>new Promise(r=>setTimeout(r,0));
+const page=(n,paras)=>({n,paras,_f:null,get f(){return this._f||(this._f=this.paras.map(fold))}});          // paginile cărții, corectate
 
 // ── textul cărții, pagină cu pagină (aceleași paragrafe ca în modul text) ──
 async function index(onProg){
@@ -25,26 +28,44 @@ async function index(onProg){
   if(!I){I={pages:[],done:false,p:null};IDX.set(id,I)}
   if(I.p)return I.p;
   I.p=(async()=>{
-    const N=R.doc.numPages;
-    const C=await cacheGet(id);
-    if(C&&C.sig===fixSig(R.b)&&C.pages&&C.pages.length===N){
-      I.pages=C.pages.map((paras,k)=>({n:k+1,paras,f:paras.map(fold)}));I.done=true;I.p=null;I.scan=I.pages.filter(p=>!p.paras.length).length;return I}
+    const N=R.doc.numPages;let W=RAW.get(id);
+    if(!W){W=[];const C=await cacheGet(id);if(C&&C.sig===RAWV&&C.pages&&C.pages.length===N)W=C.pages;RAW.clear();RAW.set(id,W)}
+    let fresh=0,t0=performance.now();
     for(let n=1;n<=N;n++){
       if(RD!==R)throw new Error("închis");
-      if(I.pages[n-1])continue;
-      let paras=[];
-      try{const pg=await R.doc.getPage(n),tc=await pg.getTextContent();paras=textToParas(tc.items)}catch(_){}
-      if(!paras.length&&R.b.ocr&&R.b.ocr[n])paras=R.b.ocr[n].slice();
-      if(window.roFix)paras=paras.map(p=>roFix(p,R.b.fix,R.b.wfix,R.b.wrep));
-      I.pages[n-1]={n,paras,f:paras.map(fold)};
-      if(onProg&&(n%8===0||n===N))onProg(n,N);
+      if(!W[n-1]){
+        let ps=[],ok=true;try{const pg=await R.doc.getPage(n),tc=await pg.getTextContent();ps=textToParas(tc.items)}catch(_){ok=false}
+        if(ok){W[n-1]=ps;fresh++}else W[n-1]=null;
+      }
+      const raw=W[n-1]&&W[n-1].length?W[n-1]:R.b.ocr&&R.b.ocr[n]||[];
+      I.pages[n-1]=page(n,window.roFix?raw.map(p=>roFix(p,R.b.fix,R.b.wfix,R.b.wrep)):raw.slice());
+      if(performance.now()-t0>12){if(onProg)onProg(n,N);await tick();t0=performance.now()}
     }
     I.done=true;I.p=null;
     I.scan=I.pages.filter(p=>!p.paras.length).length;
-    cachePut({id,sig:fixSig(R.b),pages:I.pages.map(p=>p.paras)});
+    if(fresh&&W.every(Boolean))cachePut({id,sig:RAWV,pages:W});
     return I;
   })().catch(err=>{I.p=null;throw err});
   return I.p;
+}
+
+// după o corectură: schimbăm doar paragrafele diferite din paginile deja afișate (cartea nu se mai reîncarcă și nu sare locul)
+async function refresh(R){
+  IDX.delete(R.b.id);if(RD!==R)return;
+  if(window.TTS&&TTS.fresh)TTS.fresh();
+  if(R.mode!=="text")return;                       // în modul pagină se vede originalul
+  const W=RAW.get(R.b.id)||[],an=rdAnchor();let ch=0;
+  for(const sec of R.pages){
+    if(!sec.dataset.st||sec.classList.contains("wait")||sec.querySelector("canvas"))continue;
+    const n=+sec.dataset.n;let raw=W[n-1];
+    if(!raw)try{raw=textToParas((await (await R.doc.getPage(n)).getTextContent()).items)}catch(_){continue}
+    if(!raw.length)raw=R.b.ocr&&R.b.ocr[n]||[];
+    if(RD!==R)return;
+    const ps=sec.querySelectorAll("p");if(ps.length!==raw.length)continue;let c=0;
+    raw.forEach((t,i)=>{const nt=roFix(t,R.b.fix,R.b.wfix,R.b.wrep);if(ps[i].textContent!==nt){ps[i].textContent=nt;c++}});
+    if(c){markIn(sec);ch+=c}
+  }
+  if(ch&&an)rdApply(an);
 }
 
 // ── căutare în text ──
@@ -143,6 +164,7 @@ function ensure(){
     if(ev.target.closest("#bf-fix")){fixSheet();return}
     if(ev.target.closest("#bf-words")){wordSheet();return}
     if(ev.target.closest("#bf-ai")){close();aiRun();return}
+    if(ev.target.closest("#bf-deep20")){close();aiDeep(20);return}
     if(ev.target.closest("#bf-test")){const o=$b("bf-tres");o.hidden=false;o.textContent="Testez…";Gemini.test().then(r=>{o.textContent=r.msg;o.style.color=r.ok?"":"#e5484d"});return}
     if(ev.target.closest("#bf-keydel")){if(confirm("Ștergi cheia Gemini de pe telefon?")){Gemini.remove();home()}return}
   });
@@ -163,7 +185,8 @@ function home(){
   B.innerHTML=`<div class="bf-home">
     <div class="bf-sugs">${(ai?["Despre ce e cartea asta?","Explică-mi pe scurt pagina asta","Care sunt ideile principale până aici?","Ce sfaturi practice dă cartea?"]:[]).map(s=>`<button data-sug="${e(s)}">${e(s)}</button>`).join("")}</div>
     <p class="bf-hint">${ai?"Întreabă orice despre carte și primești răspunsul cu paginile de unde vine. Sau scrie un cuvânt ca să găsești toate locurile unde apare.":"Scrie un cuvânt sau o expresie și îți arăt toate locurile din carte unde apare. Atingi un rezultat și te duc acolo."}</p>
-    <button class="bf-fix" id="bf-ai"><b>✨</b><span>Corectează toată cartea cu AI (Gemini): repară cuvintele stricate după context</span></button>
+    <button class="bf-fix" id="bf-ai"><b>⚡</b><span>Corectează rapid toată cartea cu AI: doar cuvintele fără sens, după propoziția lor</span></button>
+    <button class="bf-fix" id="bf-deep20"><b>🔎</b><span>Citește atent următoarele 20 de pagini: prinde și cuvintele care nu se potrivesc în propoziție</span></button>
     <button class="bf-fix" id="bf-words"><b>🔍</b><span>Scanner de cuvinte: găsește cuvintele fără sens din carte și le repară</span></button>
     <button class="bf-fix" id="bf-fix"><b>ă ș ț</b><span>Literele românești nu apar bine în carte? Repară-le</span></button>
     ${ai?`<p class="bf-fine">Răspunsurile vin de la Gemini (Google, gratuit) · cheia …${e(Gemini.tail())} <button id="bf-test">testează</button> · <button id="bf-keydel">șterge</button></p><p class="bf-fine" id="bf-tres" hidden></p>`:`<div class="bf-card"><b>Vrei și răspunsuri, ca de la Google?</b>${window.Gemini?Gemini.form("<p>Cu o cheie gratuită Gemini poți întreba orice despre carte („ce vrea să spună aici?”, „rezumă capitolul”) și primești răspunsul cu paginile din carte.</p>"):""}</div>`}</div>`;
@@ -248,8 +271,8 @@ async function fixSheet(){
   const paras=await rawParas(cur-8,cur+12);
   if(RD!==R)return;
   RoFix.sheet({paras,map:R.b.fix,onSave:map=>{
-    R.b.fix=map;R.b.fixAsk=1;bk.put(R.b).catch(()=>{});IDX.delete(R.b.id);
-    close();const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur);toast(map?"Literele au fost corectate":"Corecturile au fost scoase");
+    R.b.fix=map;R.b.fixAsk=1;bk.put(R.b).catch(()=>{});
+    close();refresh(R);toast(map?"Literele au fost corectate":"Corecturile au fost scoase");
   }});
 }
 // dacă o pagină din modul text are semne ciudate în cuvinte, propunem o dată reparația
@@ -279,15 +302,12 @@ async function wordSheet(){
   document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
   const prog=(t,f)=>{const p=m.querySelector("#wf-p"),b=m.querySelector("#wf-bar");if(p)p.textContent=t;if(b)b.style.width=Math.round(f*100)+"%"};
-  let D,I;
-  try{[D,I]=await Promise.all([RoFix.dict(),index((n,N)=>prog(`Citesc cartea… pagina ${n} din ${N}`,n/N*.5))])}
+  let I,S;
+  try{I=await index((n,N)=>prog(`Citesc cartea… pagina ${n} din ${N}`,n/N*.5));prog("Caut cuvintele fără sens…",.55);
+    S=await RoFix.run("scan",{texts:I.pages.flatMap(p=>p.paras),keep:R.b.wkeep||[]},(i,N)=>prog(`Verific cuvintele… ${i} din ${N}`,.55+.45*i/Math.max(1,N)))}
   catch(err){m.querySelector("#wf-b").innerHTML=`<p class="note">Nu am putut pregăti scanarea${navigator.onLine===false?" (prima dată are nevoie de internet pentru dicționar)":""}.</p><div class="hadd-b"><button class="btn ghost" data-x>Închide</button></div>`;wireX();return}
   if(RD!==R)return;
-  const texts=I.pages.flatMap(p=>p.paras),keep=R.b.wkeep||[];
-  prog("Caut cuvintele fără sens…",.55);
-  const S=await RoFix.scan(texts,D,keep,(i,N)=>prog(`Verific cuvintele… ${i} din ${N}`,.55+.45*i/Math.max(1,N)));
-  // literele lipsă des (ligaturi) prind și cuvintele scurte („ie” → „fie”), pe care scannerul singur nu le vede
-  const A=RoFix.analyze(texts,D),keys=RoFix.choose(A),P=keys.length?RoFix.plan(A,D,keys):[];
+  const P=S.P;
   if(RD!==R||!m.isConnected)return;
   const sure=new Map();P.forEach(x=>sure.set(x.w,{w:x.w,c:x.c,n:x.n}));S.rows.forEach(r=>{if(r.auto&&!sure.has(r.w))sure.set(r.w,{w:r.w,c:r.auto,n:r.n})});
   const SURE=[...sure.values()].sort((a,b)=>b.n-a.n),REV=S.rows.filter(r=>!sure.has(r.w)&&!r.orto),ORTO=S.rows.filter(r=>r.orto&&!sure.has(r.w));
@@ -298,8 +318,9 @@ async function wordSheet(){
   const draw=()=>{
     const n=count();
     m.querySelector("#wf-b").innerHTML=`
-      ${(()=>{const dn=(R.b.aiDone||[]).length,N=I.pages.length,na=Object.keys(R.b.wai||{}).length;
-        return `<button class="sc-ai" id="sc-ai"><b>✨ ${dn&&dn<N?`Continuă corectura cu AI (${dn}/${N} pagini)`:dn>=N?"Corectează din nou cu AI":"Corectează toată cartea cu AI"}</b><small>Gemini citește propozițiile și repară cuvintele după context${na?` · ${na} corectate până acum`:""}</small></button>${na?`<button class="bf-more" id="sc-ail">Vezi ce a corectat AI-ul</button>`:""}`})()}
+      ${(()=>{const na=Object.keys(R.b.wai||{}).length;
+        return `<button class="sc-ai" id="sc-ai"><b>⚡ Corectează rapid toată cartea cu AI</b><small>Gemini vede doar cuvintele fără sens, cu propoziția lor · de obicei 1–3 minute${na?` · ${na} corecturi până acum`:""}</small></button><button class="sc-ai" id="sc-deep"><b>🔎 Citește atent următoarele 20 de pagini</b><small>Găsește și cuvinte care există, dar nu au sens în propoziție</small></button>${na?`<button class="bf-more" id="sc-ail">Vezi ce a corectat AI-ul</button>`:""}`})()}
+
       <div class="sc-sum"><div><b>${S.total.toLocaleString("ro-RO")}</b><small>cuvinte</small></div><div><b>${S.unk.toLocaleString("ro-RO")}</b><small>fără sens</small></div><div><b>${SURE.length}</b><small>sigure</small></div></div>
       ${had?`<p class="note">Ai deja ${had} forme reparate în cartea asta (nu mai apar aici).</p>`:""}
       <div class="sc-tabs">${[["sure",`Sigure · ${SURE.length}`],["rev",`De ales · ${REV.length}`],["orto",`Scriere veche · ${ORTO.length}`],["names",`Nume · ${S.names.length}`]].filter(([k])=>k!=="orto"||ORTO.length).map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join("")}</div>
@@ -316,13 +337,14 @@ async function wordSheet(){
     if(ev.target===m||ev.target.closest("[data-x]")){shut();return}
     const t=ev.target.closest("[data-tab]");if(t){tab=t.dataset.tab;showN=60;draw();return}
     if(ev.target.closest("#sc-more")){showN+=100;draw();return}
-    if(ev.target.closest("#sc-ai")){const N=I.pages.length,dn=(R.b.aiDone||[]).length;shut();aiRun(dn>=N);return}
+    if(ev.target.closest("#sc-ai")){shut();aiRun();return}
+    if(ev.target.closest("#sc-deep")){shut();aiDeep(20);return}
     if(ev.target.closest("#sc-ail")){shut();aiList(R);return}
     const o=ev.target.closest("[data-off]");if(o){const w=o.dataset.off;off.has(w)?off.delete(w):off.add(w);draw();return}
     const pk=ev.target.closest("[data-pk]");if(pk){const w=pk.dataset.pk;pick.get(w)===pk.dataset.c?pick.delete(w):pick.set(w,pk.dataset.c);leave.delete(w);draw();return}
     const lv=ev.target.closest("[data-lv]");if(lv){const w=lv.dataset.lv;leave.has(w)?leave.delete(w):(leave.add(w),pick.delete(w));draw();return}
     const ow=ev.target.closest("[data-own]");if(ow){const w=ow.dataset.own,v=prompt(`Cu ce înlocuiesc „${w}”?`,pick.get(w)||"");if(v&&v.trim()){pick.set(w,v.trim().toLowerCase());leave.delete(w);draw()}return}
-    if(ev.target.closest("#wf-undo")){if(!confirm("Scot toate reparațiile de cuvinte din cartea asta?"))return;R.b.wfix=null;R.b.wkeep=[];save2();shut();toast("Reparațiile au fost scoase");return}
+    if(ev.target.closest("#wf-undo")){if(!confirm("Scot toate reparațiile de cuvinte din cartea asta?"))return;Object.keys(R.b.wai||{}).forEach(k=>{if(k[0]==="\u0001"&&R.b.wrep)delete R.b.wrep[k.slice(1)]});R.b.wfix=null;R.b.wkeep=[];R.b.wai={};R.b.wseen=[];R.b.aiDeep=[];save2();shut();toast("Reparațiile au fost scoase");return}
     if(ev.target.closest("#wf-ok")){
       const map=Object.assign({},R.b.wfix||{});let n=0;
       SURE.forEach(x=>{if(!off.has(x.w)){map[x.w]=x.c;n+=x.n}});
@@ -331,7 +353,7 @@ async function wordSheet(){
       R.b.wfix=map;R.b.wkeep=[...new Set([...(R.b.wkeep||[]),...off,...leave])];R.b.wAsk=1;save2();shut();toast(`Am reparat ${n.toLocaleString("ro-RO")} cuvinte`)}
   };
   m.onchange=ev=>{if(ev.target.id==="sc-mod"){modern=ev.target.checked;draw()}}}
-  function save2(){bk.put(R.b).catch(()=>{});IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}}
+  function save2(){bk.put(R.b).catch(()=>{});refresh(R)}
 }
 // ── reparare automată, în fundal, la prima deschidere a cărții ──
 // 1) semne ciudate în cuvinte (ligaturi fără literă) → înlocuirea care dă cuvinte românești
@@ -339,23 +361,13 @@ async function wordSheet(){
 const AUTOV=4;   // crește când se îmbunătățește detecția, ca să verifice din nou cărțile deja deschise
 async function autoRepair(){
   const R=RD;if(!R||!window.RoFix||(R.b.wAuto||0)>=AUTOV)return;
-  let D,I;try{[D,I]=await Promise.all([RoFix.dict(),index()])}catch(_){return}
+  let I,A;try{I=await index();A=await RoFix.run("repair",{texts:I.pages.flatMap(p=>p.paras),keep:R.b.wkeep||[],fix:R.b.fix||null})}catch(_){return}
   if(RD!==R)return;
-  let texts=I.pages.flatMap(p=>p.paras);
-  const done=()=>{R.b.wAuto=AUTOV;bk.put(R.b).catch(()=>{})};
-  if(texts.join(" ").length<1500||RoFix.badRatio(texts,D)>.35){done();return}      // prea puțin text sau nu e în română
-  const fx=Object.assign({},R.b.fix||{}),odd=[];
-  for(const [ch,o] of Object.entries(RoFix.odd(texts))){if(o.n<5||fx[ch]!=null)continue;const g=RoFix.guessChar(ch,texts,D);if(g){fx[ch]=g.to;odd.push(g.to||"∅")}}
-  if(odd.length){const nw=Object.keys(fx).filter(k=>!(R.b.fix||{})[k]);texts=texts.map(t=>{for(const k of nw)t=t.split(k).join(fx[k]);return RoFix.auto(t)})}
-  const A=RoFix.analyze(texts,D),keys=RoFix.choose(A);let n=0,map=null;
-  const add={};if(keys.length)RoFix.plan(A,D,keys).forEach(x=>{add[x.w]=x.c;n+=x.n});
-  try{const S=await RoFix.scan(texts,D,R.b.wkeep||[]);S.rows.forEach(r=>{if(r.auto&&!add[r.w]){add[r.w]=r.auto;n+=r.n}})}catch(_){}
-  if(RD!==R)return;
-  if(n)map=Object.assign({},R.b.wfix||{},add);
-  if(odd.length)R.b.fix=fx;if(map)R.b.wfix=map;
-  done();
-  if(!odd.length&&!map)return;
-  IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}
+  const keys=A.keys||[],n=A.n||0,map=n?Object.assign({},A.add,R.b.wfix||{}):null;
+  if(A.fix)R.b.fix=Object.assign({},A.fix,R.b.fix||{});if(map)R.b.wfix=map;
+  R.b.wAuto=AUTOV;bk.put(R.b).catch(()=>{});
+  if(!A.fix&&!map)return;
+  refresh(R);
   const msg=map?`Am reparat automat ${n.toLocaleString("ro-RO")} cuvinte${keys.length?` (lipseau: ${keys.join(", ")})`:""}`:`Am reparat automat literele stricate din carte`;
   let u=document.querySelector(".fd-undo");if(u)u.remove();u=document.createElement("div");u.className="fd-undo";u.innerHTML=`<span>${e(msg)}</span><button>Vezi</button>`;
   document.body.appendChild(u);u.querySelector("button").onclick=()=>{u.remove();wordSheet()};setTimeout(()=>u&&u.remove(),8000);
@@ -366,84 +378,117 @@ function warm(){if(!RD)return;index().then(()=>autoRepair()).catch(()=>{})}
 let AI=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const subseq=(a,b)=>{let i=0;for(const ch of b)if(ch===a[i])i++;return i===a.length};
-function suspect(p,D){const C=RoFix.CORE;for(const m of p.matchAll(/\p{L}{2,}/gu)){const tok=m[0],w=tok.toLowerCase();if(RoFix.clitic(p,m.index,tok.length))continue;
-  const before=p.slice(0,m.index).trimEnd();if(tok[0]!==w[0]&&before&&!/[.!?…„"»—:]$/.test(before))continue;if(!D.has(w)||D.get(w)>=C)return true}return false}
-const AISYS=`Ești corector pentru cărți românești extrase din PDF-uri sau scanate. Extragerea a stricat unele cuvinte: lipsesc litere (mai ales perechile fi, fl, ff, ti, tt, tf, ft), unele litere sunt înlocuite cu altele, lipsesc diacritice sau cuvântul e trunchiat.
-Găsește DOAR cuvintele stricate și scrie forma lor corectă, potrivită contextului propoziției.
-Reguli: nu schimba cuvintele corecte; nu corecta gramatica, punctuația sau stilul autorului; nu moderniza scrierea veche (î/â, sînt); nu traduce; nu atinge nume proprii sau cuvinte străine scrise corect; dacă lipsește un cuvânt întreg, ignoră.
-Răspunde numai cu JSON: o listă de obiecte {"w": cuvântul stricat exact cum apare în text, "c": cuvântul corect}. Dacă nu e nimic de corectat, răspunde [].`;
+const AIQ=`Ești corector pentru cărți românești extrase din PDF-uri. Extragerea a stricat unele cuvinte: lipsesc litere (mai ales fi, fl, ff, ti, tt, tf, ft), litere înlocuite, diacritice lipsă, cuvinte trunchiate.
+Primești cuvinte suspecte, fiecare cu un fragment din propoziția lui; cuvântul e între ⟨ ⟩. Pentru fiecare cuvânt stricat scrie forma corectă care se potrivește în propoziție, cu toate diacriticele.
+Reguli: dacă e corect, e nume propriu, termen străin, regionalism sau scriere veche (î/â, sînt), nu îl pune în listă; nu îl înlocui cu un sinonim; dacă nu ești sigur, nu îl pune.
+Răspunde numai cu JSON: listă de obiecte {"w": cuvântul stricat, "c": cuvântul corect}. Dacă nu e nimic, [].`;
+const AISYS=`Ești corector pentru cărți românești extrase din PDF-uri sau scanate. Extragerea a stricat unele cuvinte: lipsesc litere (mai ales perechile fi, fl, ff, ti, tt, tf, ft), unele litere sunt înlocuite cu altele, lipsesc diacritice sau cuvântul e trunchiat. Uneori din greșeală iese un alt cuvânt existent, care nu are sens în propoziție (de ex. „ala” în loc de „afla”, „ie” în loc de „fie”).
+Citește fiecare propoziție și găsește DOAR cuvintele stricate; scrie forma lor corectă, potrivită propoziției.
+Reguli: nu schimba cuvintele corecte; nu corecta gramatica, punctuația sau stilul autorului; nu folosi sinonime; nu moderniza scrierea veche (î/â, sînt); nu traduce; nu atinge nume proprii sau cuvinte străine; dacă lipsește un cuvânt întreg, ignoră.
+Răspunde numai cu JSON: o listă de obiecte {"k": numărul paragrafului, "w": cuvântul stricat exact cum apare în text, "c": cuvântul corect}. Dacă nu e nimic de corectat, răspunde [].`;
+// protecția sensului: acceptăm doar un cuvânt foarte apropiat ca literă de cel din carte (niciodată un sinonim)
+function close2(a,b){
+  if(Math.abs(a.length-b.length)>3)return false;
+  if(subseq(a,b)&&b.length-a.length<=3)return true;
+  const x=fold(a),y=fold(b);if(x===y)return true;
+  let p=[...Array(y.length+1).keys()];for(let i=1;i<=x.length;i++){const q=[i];for(let j=1;j<=y.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(x[i-1]===y[j-1]?0:1));p=q}
+  return p[y.length]<=(Math.max(x.length,y.length)<=4?1:2);
+}
 function aiPill(){
   let p=document.getElementById("ai-pill");
   if(!AI){if(p)p.remove();return}
   if(!p){p=document.createElement("div");p.id="ai-pill";p.className="ai-pill";(document.getElementById("reader")||document.body).appendChild(p)}
   p.innerHTML=AI.end?`<span>✨ ${e(AI.end)}</span><button data-ai="view">Vezi</button><button data-ai="x" aria-label="Închide">✕</button>`
-    :`<i class="ai-sp"></i><span>Corectez cu AI · ${AI.done}/${AI.total} părți · ${AI.fixed.toLocaleString("ro-RO")} cuvinte${AI.wait?` · ${e(AI.wait)}`:""}</span><button data-ai="stop">Oprește</button>`;
+    :`<i class="ai-sp"></i><span>${AI.total?`Corectez cu AI · ${Math.round(AI.done/AI.total*100)}%`:"Caut cuvintele fără sens…"} · ${AI.fixed.toLocaleString("ro-RO")} cuvinte${AI.wait?` · ${e(AI.wait)}`:""}</span><button data-ai="stop">Oprește</button>`;
   p.onclick=ev=>{const b=ev.target.closest("[data-ai]");if(!b)return;
     if(b.dataset.ai==="stop"){AI.stop=true;AI.wait="mă opresc…";aiPill()}
     else if(b.dataset.ai==="view"){const R=AI.R;AI=null;aiPill();aiList(R)}
     else{AI=null;aiPill()}};
 }
-async function aiRun(fresh){
-  const R=RD;if(!R||!window.RoFix)return;
-  if(!window.Gemini||!Gemini.has()){aiKey();return}
-  if(AI&&!AI.end){toast("Corectura cu AI merge deja");return}
-  if(fresh){R.b.aiDone=[];}
-  AI={R,done:0,total:0,fixed:0,stop:false};aiPill();
-  let D,I;try{[D,I]=await Promise.all([RoFix.dict(),index()])}catch(_){AI.end="Nu am putut citi cartea";aiPill();return}
-  const N=I.pages.length,st=Math.max(0,(R.cur||1)-1),doneP=new Set(R.b.aiDone||[]);
-  const order=[...Array(N).keys()].map(i=>(i+st)%N).filter(i=>!doneP.has(i+1));
-  // pachete de ~6.000 de semne, doar cu paragrafele care au cuvinte suspecte (începând cu pagina unde ești)
-  const B=[];let cur={txt:[],pages:new Set(),len:0};
-  for(const i of order){const P=I.pages[i];for(const para of P.paras){if(!suspect(para,D))continue;
-      if(cur.len+para.length>6000&&cur.txt.length){B.push(cur);cur={txt:[],pages:new Set(),len:0}}
-      cur.txt.push(para);cur.len+=para.length;cur.pages.add(P.n)}
-    if(!cur.txt.length)doneP.add(P.n)}
-  if(cur.txt.length)B.push(cur);
-  AI.total=B.length;aiPill();
-  if(!B.length){R.b.aiDone=[...doneP];bk.put(R.b).catch(()=>{});AI.end="Nu am găsit cuvinte suspecte";aiPill();return}
-  const cnt=new Map();for(const t of I.pages.flatMap(p=>p.paras))for(const m of t.matchAll(/\p{L}+/gu)){const w=m[0].toLowerCase();cnt.set(w,(cnt.get(w)||0)+1)}
-  let changed=0,since=0;
-  for(const b of B){
-    if(AI.stop||RD!==R)break;
-    let res=null;
-    for(let tr=0;tr<4&&!AI.stop;tr++){
-      try{res=await Gemini.json({system:AISYS,prompt:"Text:\n"+b.txt.map((t,k)=>`[${k+1}] ${t}`).join("\n"),max:3000});AI.wait="";break}
-      catch(err){if(err.status===429||/limit/i.test(err.message||"")){AI.wait="limită Google, aștept 40 s";aiPill();await sleep(40000);continue}
-        AI.end=err.message||"Eroare AI";aiPill();R.b.aiDone=[...doneP];bk.put(R.b).catch(()=>{});return}}
-    if(!res)break;
-    const text=b.txt.join(" ").toLowerCase(),map=Object.assign({},R.b.wfix||{}),ai=Object.assign({},R.b.wai||{});
-    for(const x of Array.isArray(res)?res:[]){
-      const w=String(x&&x.w||"").trim().toLowerCase(),c=String(x&&x.c||"").trim().toLowerCase();
-      if(!w||!c||w===c||/[^\p{L}-]/u.test(w)||/[^\p{L}-]/u.test(c)||w.length>30)continue;
-      if(!new RegExp(`(^|[^\\p{L}])${w.replace(/[-]/g,"\\-")}(?=[^\\p{L}]|$)`,"u").test(text))continue;      // trebuie să apară chiar în text
-      const known=D.has(w)&&D.get(w)<RoFix.CORE;
-      if(known&&!subseq(w,c))continue;      // un cuvânt românesc valid îl schimbăm doar dacă îi lipsesc litere (ie → fie)
-      if(!map[w]){map[w]=c;ai[w]=c;AI.fixed+=cnt.get(w)||1;changed++;since++}
-    }
-    R.b.wfix=map;R.b.wai=ai;b.pages.forEach(n=>doneP.add(n));R.b.aiDone=[...doneP];bk.put(R.b).catch(()=>{});
-    AI.done++;aiPill();
-    if(since>=25&&RD===R){since=0;IDX.delete(R.b.id);const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}
-    await sleep(4500);          // varianta gratuită: câteva cereri pe minut
+// o cerere către Gemini, cu pauză doar cât cere varianta gratuită (o cerere la ~4,5 s) și reîncercare la limită
+let lastReq=0;
+async function aiAsk(system,prompt){
+  for(let tr=0;tr<4&&AI&&!AI.stop;tr++){
+    const w=lastReq+4500-Date.now();if(w>0)await sleep(w);if(!AI||AI.stop)return null;lastReq=Date.now();
+    try{const r=await Gemini.json({system,prompt,max:4000});if(AI)AI.wait="";return Array.isArray(r)?r:[]}
+    catch(err){if(err.status===429||/limit/i.test(err.message||"")){if(!AI)return null;AI.wait="limită Google, aștept 40 s";aiPill();for(let k=0;k<40&&AI&&!AI.stop;k++)await sleep(1000);continue}throw err}
   }
-  if(RD===R&&since){IDX.delete(R.b.id);const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}
-  AI.end=AI.stop?`Oprit · ${AI.fixed.toLocaleString("ro-RO")} cuvinte corectate până acum (poți continua oricând)`:`Gata · ${AI.fixed.toLocaleString("ro-RO")} cuvinte corectate cu AI`;aiPill();
+  return null;
 }
-function aiKey(){
+const pairOf=x=>{const w=String(x&&x.w||"").replace(/[⟨⟩]/g,"").trim().toLowerCase(),c=String(x&&x.c||"").trim().toLowerCase();
+  return !w||!c||w===c||/[^\p{L}]/u.test(w)||/[^\p{L}-]/u.test(c)||w.length>30||!close2(w,c)?null:{w,c}};
+function aiStart(R){
+  if(!R||!window.RoFix)return false;
+  if(AI&&!AI.end){toast("Corectura cu AI merge deja");return false}
+  AI={R,done:0,total:0,fixed:0,stop:false};aiPill();return true;
+}
+const aiEnd=(R,none)=>{if(!AI)return;const f=AI.fixed.toLocaleString("ro-RO")+(AI.fixed===1?" cuvânt corectat":AI.fixed%100>0&&AI.fixed%100<20?" cuvinte corectate":" de cuvinte corectate");AI.end=AI.stop?`Oprit · ${f} până acum`:AI.fixed?`Gata · ${f} cu AI`:none;aiPill()};
+// ⚡ RAPID: toată cartea; trimitem doar cuvintele fără sens, fiecare o dată, cu propoziția lui (câte 60 într-o cerere)
+async function aiRun(){
+  const R=RD;if(!R)return;if(!window.Gemini||!Gemini.has()){aiKey(()=>aiRun());return}
+  if(!aiStart(R))return;const me=AI;
+  try{
+    const I=await index(),keep=[...(R.b.wkeep||[]),...(R.b.wseen||[])];
+    const L=await RoFix.run("suspects",{texts:I.pages.flatMap(p=>p.paras),keep});
+    if(AI!==me)return;
+    const B=[];for(let i=0;i<L.length;i+=60)B.push(L.slice(i,i+60));AI.total=B.length;aiPill();
+    for(const b of B){
+      if(AI!==me||AI.stop||RD!==R)break;
+      const res=await aiAsk(AIQ,b.map((x,i)=>`${i+1}. ${x.w}: ${x.ctx.join(" // ")}`).join("\n"));
+      if(!res||AI!==me)break;
+      const map=Object.assign({},R.b.wfix||{}),ai=Object.assign({},R.b.wai||{}),by=new Map(b.map(x=>[x.w,x]));let n=0;
+      for(const x of res){const p=pairOf(x);if(!p||!by.has(p.w)||map[p.w])continue;map[p.w]=p.c;ai[p.w]=p.c;AI.fixed+=by.get(p.w).n;n++}
+      R.b.wfix=map;R.b.wai=ai;R.b.wseen=[...new Set([...(R.b.wseen||[]),...b.map(x=>x.w)])];bk.put(R.b).catch(()=>{});
+      AI.done++;aiPill();if(n)await refresh(R);
+    }
+  }catch(err){if(AI===me){AI.end=err.message||"Eroare AI";aiPill()}return}
+  if(AI===me)aiEnd(R,"Gata · nu am găsit cuvinte stricate");
+}
+// 🔎 ATENT: citește propozițiile de la pagina curentă înainte; prinde și cuvintele care există, dar nu au sens acolo.
+// Un cuvânt existent se schimbă doar în locul acela (cu vecinii lui), nu în toată cartea.
+async function aiDeep(count){
+  const R=RD;if(!R)return;if(!window.Gemini||!Gemini.has()){aiKey(()=>aiDeep(count));return}
+  if(!aiStart(R))return;const me=AI;
+  try{
+    const [D,I]=await Promise.all([RoFix.dict(),index()]);if(AI!==me)return;
+    const N=I.pages.length,st=Math.max(0,(R.cur||1)-1),doneP=new Set(R.b.aiDeep||[]),B=[];let cur={t:[],pages:[],len:0};
+    const pages=[];for(let i=0;i<N&&pages.length<count;i++){const p=I.pages[(i+st)%N];if(!doneP.has(p.n)&&(i+st<N||count>=N))pages.push(p)}
+    for(const p of pages){const len=p.paras.join(" ").length;if(cur.len&&cur.len+len>7000){B.push(cur);cur={t:[],pages:[],len:0}}cur.t.push(...p.paras);cur.len+=len;cur.pages.push(p.n)}
+    if(cur.len)B.push(cur);AI.total=B.length;aiPill();
+    for(const b of B){
+      if(AI!==me||AI.stop||RD!==R)break;
+      const res=await aiAsk(AISYS,"Text:\n"+b.t.map((t,k)=>`[${k+1}] ${t}`).join("\n"));
+      if(!res||AI!==me)break;
+      const map=Object.assign({},R.b.wfix||{}),rp=Object.assign({},R.b.wrep||{}),ai=Object.assign({},R.b.wai||{});let n=0;
+      for(const x of res){const p=pairOf(x);if(!p)continue;
+        const t=b.t[(+x.k||0)-1];if(!t)continue;
+        const hits=[...t.matchAll(/\p{L}+/gu)].filter(m=>m[0].toLowerCase()===p.w&&!RoFix.clitic(t,m.index,m[0].length));if(hits.length!==1||(R.b.wkeep||[]).includes(p.w))continue;
+        if(!D.has(p.w)){if(map[p.w])continue;map[p.w]=p.c;ai[p.w]=p.c}
+        else{const h=hits[0],a=(t.slice(0,h.index).match(/\p{L}+[^\p{L}]+$/u)||[""])[0],z=(t.slice(h.index+h[0].length).match(/^[^\p{L}]+\p{L}+/u)||[""])[0];if(!a&&!z)continue;
+          const c=h[0][0]!==h[0][0].toLowerCase()?p.c[0].toUpperCase()+p.c.slice(1):p.c,key=a+h[0]+z;if(rp[key])continue;rp[key]=a+c+z;ai["\u0001"+key]=a+c+z}
+        AI.fixed++;n++}
+      R.b.wfix=map;R.b.wrep=rp;R.b.wai=ai;b.pages.forEach(x=>doneP.add(x));R.b.aiDeep=[...doneP];bk.put(R.b).catch(()=>{});
+      AI.done++;aiPill();if(n)await refresh(R);
+    }
+  }catch(err){if(AI===me){AI.end=err.message||"Eroare AI";aiPill()}return}
+  if(AI===me)aiEnd(R,AI.total?"Gata · paginile sunt curate":"Paginile astea sunt deja verificate");
+}
+function aiKey(then){
   const m=document.createElement("div");m.className="gsheet";m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>✨ Corectură cu AI</h3>${Gemini.form("<p>Pentru corectura cu AI ai nevoie de cheia gratuită Gemini (aceeași ca la lupă).</p>")}</div>`;
   document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
-  m.addEventListener("click",ev=>{if(ev.target===m)shut()});Gemini.wire(m,()=>{shut();aiRun()});
+  m.addEventListener("click",ev=>{if(ev.target===m)shut()});Gemini.wire(m,()=>{shut();then?then():aiRun()});
 }
 function aiList(R){
   R=R||RD;if(!R)return;const L=Object.entries(R.b.wai||{});
   const m=document.createElement("div");m.className="gsheet rofx";
   const draw=()=>{const L=Object.entries(R.b.wai||{});m.innerHTML=`<div class="gs-card"><i class="gs-grab"></i><h3>✨ Corectat cu AI · ${L.length}</h3>
-    <p class="note">Atinge o corectură ca s-o scoți.</p><div class="sc-list">${L.map(([w,c])=>`<button class="sc-r" data-aix="${e(w)}"><s>${e(w)}</s> → <b>${e(c)}</b></button>`).join("")||`<p class="note">Nimic încă.</p>`}</div>
+    <p class="note">Atinge o corectură ca s-o scoți.</p><div class="sc-list">${L.map(([w,c])=>`<button class="sc-r" data-aix="${e(w)}"><s>${e(w.replace("\u0001",""))}</s> → <b>${e(c)}</b>${w[0]==="\u0001"?"<small>doar aici</small>":""}</button>`).join("")||`<p class="note">Nimic încă.</p>`}</div>
     <div class="hadd-b"><button class="btn ghost" data-x>Închide</button></div></div>`};
   draw();document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};let ch=0;
-  m.addEventListener("click",ev=>{if(ev.target===m||ev.target.closest("[data-x]")){shut();if(ch&&RD===R){IDX.delete(R.b.id);const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}return}
-    const x=ev.target.closest("[data-aix]");if(x){const w=x.dataset.aix;delete R.b.wai[w];if(R.b.wfix)delete R.b.wfix[w];R.b.wkeep=[...new Set([...(R.b.wkeep||[]),w])];bk.put(R.b).catch(()=>{});ch=1;draw()}});
+  m.addEventListener("click",ev=>{if(ev.target===m||ev.target.closest("[data-x]")){shut();if(ch)refresh(R);return}
+    const x=ev.target.closest("[data-aix]");if(x){const w=x.dataset.aix;delete R.b.wai[w];if(w[0]==="\u0001"){if(R.b.wrep)delete R.b.wrep[w.slice(1)];bk.put(R.b).catch(()=>{});ch=1;draw();return}if(R.b.wfix)delete R.b.wfix[w];R.b.wkeep=[...new Set([...(R.b.wkeep||[]),w])];bk.put(R.b).catch(()=>{});ch=1;draw()}});
 }
 // ── corectează un cuvânt găsit de tine: atingi cuvântul → „Corectează” → AI + dicționar → se schimbă în toată cartea ──
 async function fixWord(raw,ctx,ci){
@@ -470,10 +515,10 @@ async function fixWord(raw,ctx,ci){
     ${ai&&ai.ok?`<p class="note">Gemini crede că „${e(tok)}” e scris corect aici.</p>`:""}${aiState==="err"?`<p class="note">Gemini nu a răspuns acum; alege din dicționar sau scrie-l tu.</p>`:""}
     <label class="dt-lab" style="margin-top:12px">Cuvântul corect<input id="fw-v" value="${e(val)}" autocomplete="off" autocapitalize="off" autocorrect="off"></label>
     <p class="note">Se schimbă peste tot unde apare „${e(tok)}” în carte. Pagina originală (modul „Aa”) rămâne neatinsă.</p>
-    <div class="hadd-b"><button class="btn ghost" data-x>Renunță</button><button class="btn" id="fw-ok">Înlocuiește</button></div><p class="fw-v">${e(window.RoFix&&RoFix.v||"")}·b5</p></div>`};
+    <div class="hadd-b"><button class="btn ghost" data-x>Renunță</button><button class="btn" id="fw-ok">Înlocuiește</button></div><p class="fw-v">${e(window.RoFix&&RoFix.v||"")}·b6</p></div>`};
   draw();document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("in"));
   const shut=()=>{m.classList.remove("in");setTimeout(()=>m.remove(),330)};
-  const relayout=()=>{IDX.delete(R.b.id);if(RD===R){const an=rdAnchor();RD.want=an;layoutReader(an?an.n:R.cur)}};
+  const relayout=()=>refresh(R);
   // schimbarea se vede imediat: înlocuim direct în paginile deja afișate (fără să reîncărcăm cartea)
   const patch=(from,to)=>{if(RD!==R)return 0;let n=0;const esc=from.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),re=new RegExp(`(?<![\\p{L}])${esc}(?![\\p{L}])`,"giu");
     document.querySelectorAll("#rd-pages .txp:not(.wait) p").forEach(pp=>{const tw=document.createTreeWalker(pp,NodeFilter.SHOW_TEXT);let nd;while((nd=tw.nextNode())){const nv=nd.data.replace(re,m0=>{n++;return m0[0]!==m0[0].toLowerCase()?to[0].toUpperCase()+to.slice(1):to});if(nv!==nd.data)nd.data=nv}});
@@ -508,5 +553,5 @@ async function fixWord(raw,ctx,ci){
     if(m.isConnected){const keep=m.querySelector("#fw-v");if(keep&&keep.value.trim()&&keep.value.trim()!==(dict[0]||w))val=keep.value.trim();draw()}
   }
 }
-window.BookFind={open,close,check,fixSheet,wordSheet,warm,aiRun,aiList,fixWord};
+window.BookFind={open,close,check,fixSheet,wordSheet,warm,aiRun,aiDeep,aiList,fixWord,refresh};
 })();
