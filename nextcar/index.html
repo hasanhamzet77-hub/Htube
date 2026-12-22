@@ -518,7 +518,14 @@ function setSync(){const el=$('#sync');const last=(S.settings&&S.settings.lastBa
 const sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0);
 const carCosts=c=>sum(c.costs||[],x=>x.amount);
 const carInvested=c=>(+c.buyPrice||0)+carCosts(c);
-const carProfit=c=>c.sold?(+c.sellPrice||0)-carInvested(c):0;
+// Differenzbesteuerung (§25a UStG): TVA 19% inclus în diferența preț vânzare − preț cumpărare, pentru fiecare mașină separat.
+// Reparațiile de după cumpărare nu micșorează diferența; la diferență negativă TVA = 0. Se oprește pe mașină cu c.dt=false.
+const dtOn=c=>c.dt!==false;
+const taxAt=(c,price)=>dtOn(c)?Math.round(Math.max(0,(+price||0)-(+c.buyPrice||0))*19/119*100)/100:0;
+const netAt=(c,price)=>(+price||0)-carInvested(c)-taxAt(c,price);
+const carTax=c=>c.sold?taxAt(c,c.sellPrice):0;
+const carProfit=c=>c.sold?netAt(c,c.sellPrice):0;
+const valNet=(c,x)=>x.how==='cost'?0:netAt(c,x.v);
 const carShare=c=>{const s=+c.share;return s>0&&s<100?s/100:1};
 const myInv=c=>carInvested(c)*carShare(c);
 const myProfit=c=>carProfit(c)*carShare(c);
@@ -628,21 +635,21 @@ function renderBani(){
 function renderParc(){
   const cars=Object.values(S.cars),stock=cars.filter(c=>!c.sold).sort((a,b)=>a.buyDate<b.buyDate?-1:1),sold=cars.filter(c=>c.sold).sort((a,b)=>a.sellDate<b.sellDate?1:-1);
   const cap=sum(stock,myInv),prof=sum(sold,myProfit),avg=sold.length?Math.round(sum(sold,carDays)/sold.length):null;
-  const H=histRatio(),val=sum(stock,c=>carValue(c,H).v*carShare(c)),pot=val-cap,nMk=stock.filter(c=>mkt(c)).length;
+  const H=histRatio(),val=sum(stock,c=>carValue(c,H).v*carShare(c)),pot=sum(stock,c=>valNet(c,carValue(c,H))*carShare(c)),nMk=stock.filter(c=>mkt(c)).length;
   const list=UI.parcF==='stock'?stock:UI.parcF==='sold'?sold:UI.parcF==='months'||UI.parcF==='raport'?[]:[...stock,...sold];
   const cards=list.map(c=>{const days=carDays(c),inv=carInvested(c);
     if(!c.sold){const pct=Math.min(100,days/90*100),col=days<30?'var(--good)':days<60?'var(--amber)':'var(--bad)';
       return `<button class="car" data-act="open-car" data-id="${c.id}"><div class="car-top"><div class="car-name">${esc(c.name)}</div><div class="car-inv">${eur(inv)}</div></div>
       <div class="car-sub">${c.tradeFor&&S.cars[c.tradeFor]?'🔁 La schimb pentru '+esc(S.cars[c.tradeFor].name)+' · '+fmtDay(c.buyDate)+' · '+eur(c.buyPrice):'Cumpărat '+fmtDay(c.buyDate)+' · '+eur(c.buyPrice)} + ${eur(carCosts(c))} costuri</div>
-      <div class="car-foot"><div class="pills">${(()=>{const x=carValue(c,H);return `<span class="pill ${x.how==='piata'?'good':''}">${x.how==='cost'?'fără estimare':'≈ '+eur(x.v)+' · '+seur(x.v-inv)}</span>`})()}${carShare(c)<1?`<span class="pill ice">${shareTag(c)}</span><span class="pill">partea ta ${eur(myInv(c))}</span>`:''}${attrPills(c)}</div></div>
+      <div class="car-foot"><div class="pills">${(()=>{const x=carValue(c,H);return `<span class="pill ${x.how==='piata'?'good':''}">${x.how==='cost'?'fără estimare':'≈ '+eur(x.v)+' · '+seur(valNet(c,x))}</span>`})()}${carShare(c)<1?`<span class="pill ice">${shareTag(c)}</span><span class="pill">partea ta ${eur(myInv(c))}</span>`:''}${attrPills(c)}</div></div>
       <div class="gauge" style="color:${col}"><i style="width:${Math.max(3,pct)}%"></i></div><div class="gauge-l"><span>${zile(days)} în parc</span><span>90 zile</span></div></button>`}
     const p=carProfit(c);
     return `<button class="car" data-act="open-car" data-id="${c.id}"><div class="car-top"><div class="car-name">${esc(c.name)}</div><div class="car-inv">${eur(c.sellPrice)}</div></div>
     <div class="car-sub">Vândut ${fmtDay(c.sellDate)} · investit ${eur(inv)}</div>
     <div class="car-foot"><div class="pills"><span class="pill ${p>=0?'good':'bad'}">${seur(carShare(c)<1?myProfit(c):p)}${carShare(c)<1?' partea ta':''}</span>${carShare(c)<1?`<span class="pill ice">${shareTag(c)}</span>`:''}<span class="pill">vândut în ${zile(days)}</span>${attrPills(c)}</div></div></button>`}).join('');
   $('#parc').innerHTML=`<div class="page-head"><div><div class="eyebrow">Stoc mașini</div><h2>Parc auto</h2></div></div>
-  <div class="valcard"><div><span>Valoarea parcului (partea ta)</span><b>${eur(val)}</b><small>${stock.length?`${nMk} din ${stock.length} cu preț de piață · restul ${H?`după istoricul tău (+${Math.round((H.k-1)*100)}%)`:'la cost'}`:'Parcul e gol'}</small></div><div class="vc-r"><span>Profit potențial</span><b class="${pot>=0?'good-t':'bad-t'}">${seur(pot)}</b></div></div>
-  <div class="stats"><div class="stat hl"><span>Capitalul tău în parc</span><b>${eur(cap)}</b></div><div class="stat"><span>Mașini în parc</span><b>${stock.length}</b></div><div class="stat"><span>Profitul tău realizat</span><b class="${prof>=0?'good-t':'bad-t'}">${seur(prof)}</b></div><div class="stat"><span>Medie vânzare</span><b>${avg===null?'—':zile(avg)}</b></div></div>
+  <div class="valcard"><div><span>Valoarea parcului (partea ta)</span><b>${eur(val)}</b><small>${stock.length?`${nMk} din ${stock.length} cu preț de piață · restul ${H?`după istoricul tău (+${Math.round((H.k-1)*100)}%)`:'la cost'}`:'Parcul e gol'}</small></div><div class="vc-r"><span>Profit potențial după TVA</span><b class="${pot>=0?'good-t':'bad-t'}">${seur(pot)}</b></div></div>
+  <div class="stats"><div class="stat hl"><span>Capitalul tău în parc</span><b>${eur(cap)}</b></div><div class="stat"><span>Mașini în parc</span><b>${stock.length}</b></div><div class="stat"><span>Profitul tău după TVA</span><b class="${prof>=0?'good-t':'bad-t'}">${seur(prof)}</b></div><div class="stat"><span>Medie vânzare</span><b>${avg===null?'—':zile(avg)}</b></div></div>
   <div class="seg">${[['stock','În parc'],['sold','Vândute'],['all','Toate'],['months','Luni'],['raport','Raport']].map(([k,l])=>`<button class="${UI.parcF===k?'on':''}" data-act="parc-f" data-f="${k}">${l}</button>`).join('')}</div>
   ${UI.parcF==='raport'?reportView():UI.parcF==='months'?monthsList('parc'):list.length?`<div class="cards">${cards}</div>`:`<div class="empty"><b>${UI.parcF==='sold'?'Nicio mașină vândută încă':'Parcul e gol'}</b>Apasă + ca să adaugi o mașină cumpărată.</div>`}`;
 }
@@ -696,8 +703,8 @@ function yearStats(y,cut,from,to){
   const ok=d=>{if(!d||String(d).slice(0,4)!==y)return false;const md=String(d).slice(5,10);if(cut&&md>cut)return false;if(from&&md<from)return false;if(to&&md>to)return false;return true};
   const sold=Object.values(S.cars).filter(c=>c.sold&&ok(c.sellDate)),bought=Object.values(S.cars).filter(c=>ok(c.buyDate));
   const jobs=Object.values(S.jobs).filter(j=>j.paid&&ok(j.paidDate)),ex=Object.values(S.expenses).filter(e=>!e.future&&ok(e.date));
-  const prof=sum(sold,myProfit),svc=sum(jobs,jobProfit),exp=sum(ex,e=>e.amount);
-  return {sold,n:sold.length,inc:sum(sold,c=>(+c.sellPrice||0)*carShare(c)),prof,avg:sold.length?prof/sold.length:0,days:sold.length?sum(sold,carDays)/sold.length:0,
+  const prof=sum(sold,myProfit),tax=sum(sold,c=>carTax(c)*carShare(c)),svc=sum(jobs,jobProfit),exp=sum(ex,e=>e.amount);
+  return {sold,n:sold.length,inc:sum(sold,c=>(+c.sellPrice||0)*carShare(c)),prof,tax,avg:sold.length?prof/sold.length:0,days:sold.length?sum(sold,carDays)/sold.length:0,
     nb:bought.length,spend:sum(bought,c=>(+c.buyPrice||0)*carShare(c)),nj:jobs.length,svc,exp,net:prof+svc-exp,loss:sold.filter(c=>myProfit(c)<0).length};
 }
 function reportView(){
@@ -736,7 +743,8 @@ function reportView(){
     <div class="rp-t"><div class="rp-r rp-h"><span></span><b>${A}</b><b class="rp-b">${B}</b><em>dif.</em></div>
       ${row('Mașini vândute',a.n,b.n,n0,false,true)}
       ${row('Încasat din vânzări',a.inc,b.inc,E)}
-      ${row('Profit din mașini',a.prof,b.prof,SE)}
+      ${a.tax||b.tax?row('Profit înainte de TVA',a.prof+a.tax,b.prof+b.tax,SE)+row('TVA pe diferență (§25a)',a.tax,b.tax,E,true):''}
+      ${row(a.tax||b.tax?'Profit din mașini după TVA':'Profit din mașini',a.prof,b.prof,SE)}
       ${row('Profit mediu / mașină',a.avg,b.avg,SE)}
       ${row('Zile până la vânzare',a.days,b.days,dz,true,true)}
       ${row('Mașini cumpărate',a.nb,b.nb,n0,false,true)}
@@ -745,7 +753,7 @@ function reportView(){
       ${a.exp||b.exp?row('Cheltuieli generale',a.exp,b.exp,E,true):''}
       ${row('<b>Rezultat net</b>',a.net,b.net,SE)}
     </div>
-    <p class="hint">Partea ta din mașinile la 50%. Rezultat net = profit din mașini${a.nj||b.nj?' + service':''}${a.exp||b.exp?' − cheltuieli generale':''}.</p>
+    <p class="hint">Partea ta din mașinile la 50%. Profitul e după Differenzbesteuerung (§25a), înainte de Einkommensteuer. Rezultat net = profit din mașini${a.nj||b.nj?' + service':''}${a.exp||b.exp?' − cheltuieli generale':''}.</p>
     <div class="sec mt"><span>Pe trimestre · profit din mașini</span></div><div class="rp-qs">${qHtml}</div>
     <div class="sec mt"><span>Pe luni · profit</span><b class="rp-lg"><i class="a"></i>${A} <i class="b"></i>${B}</b></div><div class="rp-ms">${mHtml}</div>
     <p class="hint">Atinge o lună ca să vezi mașinile vândute atunci (${A}).</p>
@@ -776,8 +784,8 @@ function openMonth(kind,m){
   if(kind==='parc'){
     const sold=Object.values(S.cars).filter(c=>c.sold&&inM(c.sellDate)).sort((a,b)=>a.sellDate<b.sellDate?-1:1);
     const bought=Object.values(S.cars).filter(c=>inM(c.buyDate)).sort((a,b)=>a.buyDate<b.buyDate?-1:1);
-    const inc=sum(sold,c=>(+c.sellPrice||0)*carShare(c)),inv=sum(sold,myInv),pr=sum(sold,myProfit);
-    body=box([['Încasat din vânzări',eur(inc),'good-t'],['Investit în ele',eur(inv)],['Profitul tău',seur(pr),pr>=0?'good-t':'bad-t']])
+    const inc=sum(sold,c=>(+c.sellPrice||0)*carShare(c)),inv=sum(sold,myInv),pr=sum(sold,myProfit),tax=sum(sold,c=>carTax(c)*carShare(c));
+    body=box([['Încasat din vânzări',eur(inc),'good-t'],['Investit în ele',eur(inv)],...(tax?[['Differenzbesteuerung (§25a)','−'+eur(tax),'bad-t']]:[]),[tax?'Îți rămâne după TVA':'Profitul tău',seur(pr),pr>=0?'good-t':'bad-t']])
      +`<div class="sec mt"><span>Vândute · ${sold.length}</span></div>`+(sold.length?`<div class="list">${sold.map(c=>row(c.name+(carShare(c)<1?' ('+shareTag(c)+')':''),`${fmtDay(c.sellDate)} · vândut cu ${eur(c.sellPrice)} · investit ${eur(carInvested(c))} · ${zile(carDays(c))}`,seur(myProfit(c)),myProfit(c)>=0?'plus':'minus','open-car',c.id)).join('')}</div>`:`<p class="hint">Nicio mașină vândută în luna asta.</p>`)
      +(bought.length?`<div class="sec mt"><span>Cumpărate · ${bought.length}</span><b>${eur(sum(bought,c=>(+c.buyPrice||0)*carShare(c)))}</b></div><div class="list">${bought.map(c=>row(c.name,`${fmtDay(c.buyDate)}${c.sold?' · vândută':' · în parc'}`,eur((+c.buyPrice||0)*carShare(c)),'','open-car',c.id)).join('')}</div>`:'');
   }else if(kind==='svc'){
@@ -986,6 +994,7 @@ function openCar(id){
   ${field('Alte detalii',`<input id="cs-specs" class="in" placeholder="An, km, motor, culoare…" value="${esc(c0.specs||'')}">`)}
   ${field('Notițe',`<textarea id="cs-note" class="in" rows="3" placeholder="Km, TÜV, ce trebuie reparat…">${esc(c0.note||'')}</textarea>`)}
   <div class="sh-sec">Costuri puse în mașină</div>
+  <div id="cs-dt"></div>
   <div id="cs-costs"></div>
   <form class="addline" id="cs-addf" autocomplete="off"><input id="cs-cl" class="in" placeholder="Ce? piese, TÜV…"><input id="cs-ca" class="in w-amt" inputmode="decimal" placeholder="€"><button class="btn primary sq" aria-label="Adaugă cost">+</button></form>
   <div id="cs-val"></div>
@@ -993,14 +1002,21 @@ function openCar(id){
   <div id="cs-sell"></div>
   <div id="cs-trade"></div>
   <div class="sh-actions"><button class="btn ghost danger block" id="cs-del">Șterge mașina</button></div>`,root=>{
-    const preview=()=>{const c=S.cars[id],el=$('#cs-prev',root);if(!c||!el)return;const p=num(D.sellPrice)-carInvested(c),k=carShare(c);el.innerHTML=`<span>Profit estimat${k<1?' (partea ta)':''}</span><b class="${p>=0?'good-t':'bad-t'}">${D.sellPrice?seur(p*k):'—'}</b>`};
+    // rândurile: profit înainte de TVA → Differenzbesteuerung → cât îți rămâne (și partea ta, la 50%)
+    const profRows=(c,price)=>{const k=carShare(c),t=taxAt(c,price),n=netAt(c,price),r=(l,v,cl)=>`<div class="box-row"><span>${l}</span><b class="${cl}">${v}</b></div>`,g=x=>x>=0?'good-t':'bad-t';
+      return (dtOn(c)?r('Profit înainte de TVA',seur(n+t),'')+r('Differenzbesteuerung (§25a)',t?'−'+eur(t):eur(0),t?'bad-t':''):'')+r(dtOn(c)?'<strong>Rămâne după TVA</strong>'+(k<1?' (total)':''):'Profit'+(k<1?' total':''),seur(n),g(n))+(k<1?r('Partea ta',seur(n*k),g(n)):'')};
+    const drawDt=()=>{const c=S.cars[id],el=$('#cs-dt',root);if(!c||!el)return;const on=dtOn(c),x=c.sold?null:carValue(c),typed=num(D.sellPrice);
+      const price=c.sold?+c.sellPrice||0:typed||(x.how==='cost'?0:x.v),d=price-(+c.buyPrice||0);
+      const how=!on?'Oprită: profitul se arată fără TVA':!price?'Se calculează când scrii prețul de vânzare sau prețul de piață':`TVA 19% inclus în diferența ${eur(price)} − ${eur(c.buyPrice)}${d<=0?': nicio TVA':` = ${eur(d)}`}${c.sold||typed?'':' · preț estimat'}`;
+      el.innerHTML=`<button type="button" class="sw" data-x="dt" aria-pressed="${on}"><span>Differenzbesteuerung §25a${on&&price?` · ${eur(taxAt(c,price))}`:''}<small>${how}</small></span><i></i></button>`};
+    const preview=()=>{const c=S.cars[id],el=$('#cs-prev',root);drawDt();if(!c||!el)return;const p=num(D.sellPrice);el.innerHTML=p>0?profRows(c,p):`<div class="box-row"><span>Profit estimat</span><b>—</b></div>`};
     const refresh=()=>{const c=S.cars[id];if(!c){closeSheet();return}
       $('#cs-title',root).textContent=c.name;const inv=carInvested(c),days=carDays(c);
-      const k=carShare(c),pr=carProfit(c);
-      $('#cs-sum',root).innerHTML=`<div class="box ${c.sold?'good':''}"><div class="box-row"><span>Investit total</span><b>${eur(inv)}</b></div>${k<1?`<div class="box-row"><span>Partea ta (${shareTag(c)})</span><b>${eur(inv*k)}</b></div>`:''}<div class="box-row"><span>${c.sold?'Vândut în':'În parc de'}</span><b>${zile(days)}</b></div>${c.sold?`<div class="box-row"><span>Profit${k<1?' total':''}</span><b class="${pr>=0?'good-t':'bad-t'}">${seur(pr)}</b></div>${k<1?`<div class="box-row"><span>Profitul tău</span><b class="${pr>=0?'good-t':'bad-t'}">${seur(pr*k)}</b></div>`:''}`:''}</div>`;
+      const k=carShare(c);drawDt();
+      $('#cs-sum',root).innerHTML=`<div class="box ${c.sold?'good':''}"><div class="box-row"><span>Investit total</span><b>${eur(inv)}</b></div>${k<1?`<div class="box-row"><span>Partea ta (${shareTag(c)})</span><b>${eur(inv*k)}</b></div>`:''}<div class="box-row"><span>${c.sold?'Vândut în':'În parc de'}</span><b>${zile(days)}</b></div>${c.sold?profRows(c,c.sellPrice):''}</div>`;
       const cv=$('#cs-val',root);if(!(document.activeElement&&document.activeElement.id==='cs-mk')){
         if(c.sold)cv.innerHTML='';else{const x=carValue(c),hm=(c.mkt||[]).slice(-4).reverse();
-        cv.innerHTML=`<div class="sh-sec">Valoare la vânzare</div><div class="box vbox"><div class="box-row"><span>Estimat azi</span><b>${eur(x.v)}</b></div><div class="box-row"><span>Profit potențial${carShare(c)<1?' (partea ta)':''}</span><b class="${x.v-carInvested(c)>=0?'good-t':'bad-t'}">${seur((x.v-carInvested(c))*carShare(c))}</b></div><small class="vhow">${howTxt(x)}</small></div>
+        cv.innerHTML=`<div class="sh-sec">Valoare la vânzare</div><div class="box vbox"><div class="box-row"><span>Estimat azi</span><b>${eur(x.v)}</b></div>${x.how==='cost'?`<div class="box-row"><span>Profit potențial</span><b>—</b></div>`:profRows(c,x.v)}<small class="vhow">${howTxt(x)}</small></div>
           <form class="addline" id="cs-mkf" autocomplete="off"><input id="cs-mk" class="in" inputmode="decimal" placeholder="Preț de piață (mobile.de, Kleinanzeigen)"><button class="btn primary sq" aria-label="Notează prețul">✓</button></form>
           ${hm.length?`<div class="mkh">${hm.map((h,i)=>`<span>${fmtDay(h.d)}: <b>${eur(h.p)}</b>${i<hm.length-1&&+hm[i+1].p?` <em class="${h.p>=hm[i+1].p?'good-t':'bad-t'}">${seur(h.p-hm[i+1].p)}</em>`:''}</span>`).join('')}</div>`:'<p class="hint">Caută mașini asemănătoare (an, km, motor) și notează prețul mediu. Îl poți actualiza oricând; vezi aici cum evoluează.</p>'}
 `}}
@@ -1014,7 +1030,7 @@ function openCar(id){
         +costLines(c.costs||[],'Niciun cost încă. Apasă mai sus (TÜV, service…) sau scrie mai jos piese, acte — se adună automat.'),c.costs||[]);
       const sell=$('#cs-sell',root);if(!sell.contains(document.activeElement)){
         sell.innerHTML=c.sold?`<div class="box good"><div class="box-row"><span>Preț vânzare</span><b>${eur(c.sellPrice)}</b></div><div class="box-row"><span>Data</span><b>${fmtDay(c.sellDate)}</b></div></div><button class="btn ghost block" data-x="unsell">Anulează vânzarea</button>`
-        :`<div class="grid2">${field('Preț vânzare',`<input id="cs-sp" class="in" inputmode="decimal" placeholder="€" value="${esc(D.sellPrice)}">`)}${field('Data',`<input id="cs-sd" type="date" class="in" value="${esc(D.sellDate)}">`)}</div><div class="box"><div class="box-row" id="cs-prev"></div></div><button class="btn good block" data-x="sell">Marchează vândut</button>`;
+        :`<div class="grid2">${field('Preț vânzare',`<input id="cs-sp" class="in" inputmode="decimal" placeholder="€" value="${esc(D.sellPrice)}">`)}${field('Data',`<input id="cs-sd" type="date" class="in" value="${esc(D.sellDate)}">`)}</div><div class="box" id="cs-prev"></div><button class="btn good block" data-x="sell">Marchează vândut</button>`;
         preview();
       }};
     sheet.refresh=refresh;refresh();
@@ -1040,7 +1056,8 @@ function openCar(id){
       const at=e.target.closest('[data-at]');if(at){const c=S.cars[id],k=at.dataset.at,v=c[k]===at.dataset.v?'':at.dataset.v,au={...(c.auto||{})};delete au[k];upd({[k]:v,auto:au});$('#cs-attr',root).innerHTML=attrPick(S.cars[id],'at');return}
       const rm=e.target.closest('[data-rm]');if(rm){arm(rm,()=>{const c=S.cars[id];upd({costs:(c.costs||[]).filter(x=>x.id!==rm.dataset.rm)})},'Șterge?');return}
       const x=e.target.closest('[data-x]');if(!x)return;
-      if(x.dataset.x==='sell'){const p=num(D.sellPrice);if(p<=0){$('#cs-sp',root).focus();return}document.activeElement.blur();upd({sold:true,sellPrice:p,sellDate:D.sellDate||today()});toast('Vândut · profitul tău '+seur((p-carInvested(S.cars[id]))*carShare(S.cars[id])))}
+      if(x.dataset.x==='sell'){const p=num(D.sellPrice);if(p<=0){$('#cs-sp',root).focus();return}document.activeElement.blur();upd({sold:true,sellPrice:p,sellDate:D.sellDate||today()});toast('Vândut · îți rămân '+seur(myProfit(S.cars[id])))}
+      if(x.dataset.x==='dt'){const c=S.cars[id];upd({dt:!dtOn(c)});return}
       if(x.dataset.x==='bens-edit'){closeSheet();setTimeout(()=>openBens(id),320);return}
       if(x.dataset.x==='trade'){closeSheet();setTimeout(()=>openTradeLink(id),320);return}
       if(x.dataset.x==='goto'){const gid=x.dataset.id;closeSheet();setTimeout(()=>openCar(gid),320);return}
