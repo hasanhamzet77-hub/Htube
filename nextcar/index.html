@@ -200,6 +200,8 @@ h3{font-size:20px;line-height:1.15;margin:2px 0 0;font-weight:800;letter-spacing
 .line:last-child{border-bottom:0}
 .l-ic{width:8px;height:8px;border-radius:50%;flex:none;font-size:0;overflow:hidden}
 .l-main{flex:1;min-width:0}
+.l-tap{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:0}
+.cl-ed{padding:12px;margin:6px 0;border-radius:14px;background:var(--panel-2)}.cl-ed .in{min-width:0}
 .l-main div{font-weight:600;overflow-wrap:anywhere;font-size:14.5px}
 .l-main small{color:var(--muted);font-size:12.5px;font-weight:500}
 .l-amt{font-weight:700;white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}
@@ -933,7 +935,32 @@ function openExpense(o={}){
   });
 }
 
-function costLines(arr,emptyMsg){return arr.length?`<div class="list">${arr.map(x=>`<div class="line"><span class="l-main"><div>${esc(x.label||'Cost')}</div><small>${fmtDay(x.date)}</small></span><span class="l-amt">${eur(x.amount)}</span><button class="x" data-rm="${x.id}" aria-label="Șterge">×</button></div>`).join('')}</div>`:`<p class="hint">${emptyMsg}</p>`}
+function costLines(arr,emptyMsg){return arr.length?`<div class="list">${arr.map(x=>`<div class="line" data-cl="${x.id}"><button type="button" class="l-tap" data-ced="${x.id}" aria-label="Editează ${esc(x.label||'Cost')}"><span class="l-main"><div>${esc(x.label||'Cost')}</div><small>${fmtDay(x.date)}</small></span><span class="l-amt">${eur(x.amount)}</span></button><button type="button" class="x" data-ced="${x.id}" aria-label="Editează">✎</button><button type="button" class="x" data-rm="${x.id}" aria-label="Șterge">×</button></div>`).join('')}</div>`:`<p class="hint">${emptyMsg}</p>`}
+// editarea unui cost deja salvat, direct în listă (mașini și joburi)
+function openCostEdit(host,x,d){
+  const ln=host.querySelector(`[data-cl="${x.id}"]`);if(!ln)return null;
+  const f=document.createElement('form');f.className='cl-ed';f.dataset.eid=x.id;f.autocomplete='off';
+  f.innerHTML=`<div class="grid2"><label class="fld"><span>Ce</span><input class="in" name="l"></label><label class="fld"><span>Suma (€)</span><input class="in" name="a" inputmode="decimal"></label></div><label class="fld"><span>Data</span><input class="in" name="d" type="date"></label><div class="grid2"><button type="button" class="btn ghost" data-cx>Renunță</button><button class="btn primary">Salvează</button></div>`;
+  const v=d||{l:x.label||'',a:String(x.amount??'').replace('.',','),d:x.date||today()};
+  f.elements.l.value=v.l;f.elements.a.value=v.a;f.elements.d.value=v.d;ln.replaceWith(f);return f}
+// redesenează lista fără să piardă ce scrii chiar acum într-un cost deschis la editare
+function drawCosts(host,html,arr){
+  const o=host.querySelector('.cl-ed'),ae=document.activeElement,k=o&&o.contains(ae)&&ae.name;
+  const d=o&&{l:o.elements.l.value,a:o.elements.a.value,d:o.elements.d.value},id=o&&o.dataset.eid;
+  host.innerHTML=html;const x=o&&arr.find(y=>y.id===id);
+  if(x){const f=openCostEdit(host,x,d);if(f&&k)f.elements[k].focus()}}
+function wireCosts(host,get,set,redraw){
+  const stop=()=>{const f=host.querySelector('.cl-ed');if(f)f.remove();redraw()};
+  host.addEventListener('click',e=>{
+    if(e.target.closest('[data-cx]')){stop();return}
+    const b=e.target.closest('[data-ced]');if(!b)return;
+    const id=b.dataset.ced;if(host.querySelector('.cl-ed'))stop();
+    const x=get().find(y=>y.id===id),f=x&&openCostEdit(host,x);if(f){f.elements.a.focus();f.elements.a.select()}});
+  host.addEventListener('submit',e=>{const f=e.target.closest('.cl-ed');if(!f)return;e.preventDefault();e.stopPropagation();
+    const a=num(f.elements.a.value);if(a<=0){f.elements.a.focus();toast('Scrie suma');return}
+    const id=f.dataset.eid,l=f.elements.l.value.trim(),d=f.elements.d.value;
+    if(document.activeElement)document.activeElement.blur();f.remove();
+    set(get().map(x=>x.id===id?{...x,label:l||x.label||'Cost',amount:a,date:d||x.date}:x));redraw();toast('Cost modificat · '+eur(a))})}
 
 function openBens(back){
   let L=bens().map(b=>({...b}));
@@ -983,8 +1010,8 @@ function openCar(id){
         +tin.map(t=>`<button class="line" data-x="goto" data-id="${t.id}"><span class="l-main"><div>🔁 Am primit la schimb ${esc(t.name)}</div><small>a contat ${eur(t.buyPrice)} din prețul de vânzare</small></span><em class="go-a">›</em></button>`).join('')+`</div>`:'')
         +(tf?`<button class="btn ghost block" data-x="untrade">Scoate legătura de schimb</button>`:`<button class="btn ghost block" data-x="trade">🔁 Am luat-o la schimb pentru altă mașină</button>`);
       const have=new Set((c.costs||[]).map(x=>x.ben).filter(Boolean));
-      $('#cs-costs',root).innerHTML=`<div class="fld"><span>Ce ai făcut la mașină (o atingere = cost adăugat)</span></div><div class="chips qcost">${bens().map(b=>`<button type="button" class="chip ${have.has(b.id)?'on':''}" data-ben="${b.id}">${have.has(b.id)?'✓ ':''}${esc(b.name)} <small>${eur(b.val)}</small></button>`).join('')}<button type="button" class="chip" data-x="bens-edit" aria-label="Editează lista">✎</button></div>`
-        +costLines(c.costs||[],'Niciun cost încă. Apasă mai sus (TÜV, service…) sau scrie mai jos piese, acte — se adună automat.');
+      drawCosts($('#cs-costs',root),`<div class="fld"><span>Ce ai făcut la mașină (o atingere = cost adăugat)</span></div><div class="chips qcost">${bens().map(b=>`<button type="button" class="chip ${have.has(b.id)?'on':''}" data-ben="${b.id}">${have.has(b.id)?'✓ ':''}${esc(b.name)} <small>${eur(b.val)}</small></button>`).join('')}<button type="button" class="chip" data-x="bens-edit" aria-label="Editează lista">✎</button></div>`
+        +costLines(c.costs||[],'Niciun cost încă. Apasă mai sus (TÜV, service…) sau scrie mai jos piese, acte — se adună automat.'),c.costs||[]);
       const sell=$('#cs-sell',root);if(!sell.contains(document.activeElement)){
         sell.innerHTML=c.sold?`<div class="box good"><div class="box-row"><span>Preț vânzare</span><b>${eur(c.sellPrice)}</b></div><div class="box-row"><span>Data</span><b>${fmtDay(c.sellDate)}</b></div></div><button class="btn ghost block" data-x="unsell">Anulează vânzarea</button>`
         :`<div class="grid2">${field('Preț vânzare',`<input id="cs-sp" class="in" inputmode="decimal" placeholder="€" value="${esc(D.sellPrice)}">`)}${field('Data',`<input id="cs-sd" type="date" class="in" value="${esc(D.sellDate)}">`)}</div><div class="box"><div class="box-row" id="cs-prev"></div></div><button class="btn good block" data-x="sell">Marchează vândut</button>`;
@@ -992,6 +1019,7 @@ function openCar(id){
       }};
     sheet.refresh=refresh;refresh();
     const upd=patch=>{const c=S.cars[id];if(c)put('cars',{...c,...patch})};
+    wireCosts($('#cs-costs',root),()=>(S.cars[id]&&S.cars[id].costs)||[],costs=>upd({costs}),refresh);
     $('#cs-name',root).onchange=e=>{const v=e.target.value.trim();if(v)upd({name:v})};
     $('#cs-buy',root).onchange=e=>upd({buyPrice:num(e.target.value)});
     $('#cs-bdate',root).onchange=e=>{if(e.target.value)upd({buyDate:e.target.value})};
@@ -1039,10 +1067,11 @@ function openJob(id){
       $('#js-title',root).textContent=j.title;
       $('#js-sum',root).innerHTML=`<div class="box ${j.done&&j.paid?'good':''}"><div class="box-row"><span>De încasat</span><b>${eur(j.price)}</b></div><div class="box-row"><span>Piese</span><b>${eur(jobParts(j))}</b></div><div class="box-row"><span>Profit</span><b class="${p>=0?'good-t':'bad-t'}">${seur(p)}</b></div><div class="box-row"><span>${j.done?'Finalizat în':'În lucru de'}</span><b>${zile(jobDays(j))}</b></div></div>`;
       $('#js-act',root).innerHTML=`${j.done?'<button class="btn ghost block" data-x="reopen">Redeschide jobul</button>':'<button class="btn primary block" data-x="done">Finalizează jobul</button>'}<button class="btn ${j.paid?'ghost':'good'} block" data-x="paid">${j.paid?`Încasat ${fmtDay(j.paidDate)} · anulează`:`Marchează încasat ${eur(j.price)}`}</button>`;
-      $('#js-parts',root).innerHTML=costLines(j.parts||[],'Nicio piesă încă. Adaugă ce cumperi pentru job.');
+      drawCosts($('#js-parts',root),costLines(j.parts||[],'Nicio piesă încă. Adaugă ce cumperi pentru job.'),j.parts||[]);
     };
     sheet.refresh=refresh;refresh();
     const upd=patch=>{const j=S.jobs[id];if(j)put('jobs',{...j,...patch})};
+    wireCosts($('#js-parts',root),()=>(S.jobs[id]&&S.jobs[id].parts)||[],parts=>upd({parts}),refresh);
     $('#js-t',root).onchange=e=>{const v=e.target.value.trim();if(v)upd({title:v})};
     $('#js-d',root).onchange=e=>upd({desc:e.target.value.trim()});
     $('#js-p',root).onchange=e=>upd({price:num(e.target.value)});
