@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Biblioteca</title>
+<meta name="description" content="Raftul tău de cărți: citește, ascultă, notează.">
+<meta name="theme-color" content="#130a06">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Biblioteca">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,600;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,400;1,6..72,500&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="intro" aria-hidden="true"><video id="in-v" src="intro.mp4" poster="intro-0.jpg" muted playsinline webkit-playsinline autoplay preload="auto"></video><b>Biblioteca</b></div>
+<script>
+// intro: pornește singur, fără sunet; o atingere îl sare. Dacă iPhone-ul nu lasă filmul (mod economie), arătăm imaginea finală
+(()=>{const el=document.getElementById("intro"),v=document.getElementById("in-v");let out=false,t=0;
+  const done=()=>{if(out)return;out=true;clearTimeout(t);el.classList.add("out");window.__intro=0;try{introOn=false}catch(e){}setTimeout(()=>el.remove(),650)};
+  const still=()=>{if(out)return;v.removeAttribute("src");v.poster="intro-1.jpg";try{v.load()}catch(e){}el.classList.add("still","ttl");clearTimeout(t);t=setTimeout(done,1700)};
+  window.__intro=1;v.muted=true;
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches){still()}
+  else{const p=v.play();if(p&&p.catch)p.catch(()=>still());t=setTimeout(()=>{if(v.currentTime<.05)still()},2500)}
+  v.addEventListener("timeupdate",()=>{if(v.currentTime>1.55)el.classList.add("ttl")});
+  v.addEventListener("ended",()=>setTimeout(done,260));v.addEventListener("error",still);
+  v.addEventListener("playing",()=>{clearTimeout(t);t=setTimeout(done,4600)});el.addEventListener("click",done);})();
+</script>
+<main class="wrap">
+  <header class="bh"><img src="icon-192.png" alt="" width="34" height="34"><h1>Biblioteca</h1>
+    <button class="hb" id="bk-mus" aria-label="Muzică pentru citit"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></button>
+    <button class="hb" id="bk-more" aria-label="Copie de siguranță și setări"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button></header>
+  <section id="v-carti">
+    <div id="bk-now"></div>
+    <div class="today" id="today"></div>
+    <div class="sh-h"><h2>Raftul meu</h2><span class="muted" id="bk-count"></span><button class="lk" id="sh-view"></button><label class="gbtn" for="bk-file"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>PDF</label></div>
+    <input type="file" id="bk-file" accept="application/pdf,.pdf" multiple hidden>
+    <div class="shelves" id="shelf"></div>
+  </section>
+  <section id="v-notite" hidden><h2 class="pt">Notițe</h2><div id="notes-root"></div></section>
+  <section id="v-istoric" hidden><h2 class="pt">Istoric</h2><div id="rh"></div></section>
+</main>
+<div id="reader" hidden>
+  <div class="rbar">
+    <button id="rd-back" aria-label="Înapoi la raft"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="rt"><b id="rd-t"></b><small><span id="rd-pg"></span><span id="rd-tm"></span></small></div><i id="rd-tbar"></i>
+    <button id="rd-mode" aria-pressed="false" aria-label="Mod text (litere mari)"><b style="font-family:var(--serif);font-size:17px;font-weight:600">Aa</b></button>
+    <button id="rd-zo" aria-label="Micșorează"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button id="rd-zi" aria-label="Mărește"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+    <button id="rd-bm" aria-label="Mergi la semnul de carte"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
+    <button class="musbtn" id="mus-r" aria-label="Muzică"></button>
+    <button id="rd-night" aria-pressed="false" aria-label="Mod noapte"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+    <button id="rd-del" aria-label="Șterge cartea"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
+  </div>
+  <div id="rd-pages"></div>
+  <div id="bm-pop" hidden><button id="bm-set"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg> Semn de carte la <b id="bm-w"></b></button><button id="bm-dex" hidden><span class="bmq">📖</span> Explicație</button><button id="bm-note" hidden><span class="bmq">❝</span> Salvează în notițe</button><button id="bm-fix" hidden><span class="bmq">✏️</span> Corectează cuvântul</button><button id="bm-ask"><span class="bmq">🔍</span> <span id="bm-askt">Întreabă despre asta</span></button></div>
+  <button id="rd-tts" aria-label="Ascultă cartea (carte audio)"><svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg></button>
+  <button id="rd-find" aria-label="Caută în carte"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
+</div>
+<nav id="nav" role="tablist">
+  <button role="tab" data-v="carti"><svg viewBox="0 0 24 24"><path d="M5.5 4.5v14M9.5 4.5v14M14 6l3.6 12.6M3 20.5h18"/></svg>Raft</button>
+  <button role="tab" data-v="notite"><svg viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6zM9 12h7M9 16h5"/></svg>Notițe</button>
+  <button role="tab" data-v="istoric"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></svg>Istoric</button>
+</nav>
+<script src="app.js"></script>
+<script src="pack.js"></script>
+<script src="gemini.js"></script>
+<script src="dex.js"></script>
+<script src="rofix.js"></script>
+<script src="bookfind.js"></script>
+<script src="readhist.js"></script>
+<script src="tts.js"></script>
+<script src="music.js"></script>
+</body>
+</html>
