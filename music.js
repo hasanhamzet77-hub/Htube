@@ -1,6 +1,6 @@
 // IMPERIUM · Muzică de fundal, fără reclame: fișierele sunt în aplicație (music/), listele în music.json.
 // citat deschis → coloană sonoră cinematică · sport → sală (doar cât rulează antrenamentul) · azi/meditație/jurnal → meditație și frecvențe · cititor → muzică de citit
-// Se oprește singură când pornește un clip, în Shorts, Salvate, Setări, pe Raft și când ieși din aplicație.
+// Se oprește singură când pornește un clip, în Salvate, Setări, pe Raft și când ieși din aplicație.
 (()=>{
 "use strict";
 const $m=id=>document.getElementById(id);
@@ -129,7 +129,7 @@ function sceneNow(){
   else if(vis("v-sport"))sc=workout?"sport":(window.Health&&Health.saunaMusic&&Health.saunaMusic())?"azi":null;   // în saună: muzica de meditație
   else if(vis("v-azi"))sc="azi";
   if(sc==="raft"&&userPaused)return null;                              // ai pus pauză din playlist: rămâne pauză până apeși play
-  return sc&&pool(sc).length?sc:null;                                   // Feed, Shorts, Salvate, Setări, Raft: liniște
+  return sc&&pool(sc).length?sc:null;                                   // Feed, Salvate, Setări, Raft: liniște
 }
 function pool(sc){
   // la citit: doar muzica ta; piesele aplicației numai dacă le pornești din playlist

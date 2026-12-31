@@ -106,7 +106,8 @@ function initNav(){
 }
 function renderAziSub(name){
   name=name||(S.sub||{}).azi||"azi";
-  if(name==="azi")renderSupp();
+  if(name==="azi"){renderSupp();window.Plan27&&Plan27.card()}
+  if(name==="2027")window.Plan27&&Plan27.render();
   if(name==="minte")renderBreathCard();
   if(name==="obiective")renderGoals();
   if(name==="raport")renderReport();
@@ -469,5 +470,5 @@ document.addEventListener("click",async e=>{
 });
 
 initNav();refresh();
-window.Grow={award,revoke,confetti,renderAzi,renderNotes,saveNote,level,setSub,renderGoals};
+window.Grow={sheet,award,revoke,confetti,renderAzi,renderNotes,saveNote,level,setSub,renderGoals};
 })();

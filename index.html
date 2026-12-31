@@ -15,7 +15,7 @@
 <link rel="preload" as="image" href="brand/intro.jpg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,400;1,6..72,500&family=Figtree:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Cinzel:wght@500;600;700&display=swap">
 <style>
-/* Layout: o coloană îngustă, fără carduri — postări separate de linii fine; citatele în serif mare; Shorts pe ecran întreg */
+/* Layout: o coloană îngustă, fără carduri — postări separate de linii fine; citatele în serif mare */
 :root{
   --bg:#f5f4f1; --ink:#16171a; --muted:#6c6e76; --line:#e2e0da; --soft:#ebe9e3;
   --accent:#2f4fd8; --live:#16a34a; --on-accent:#fff;
@@ -102,62 +102,32 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding-top:calc(10p
 .act[aria-pressed="true"]{color:var(--accent)}
 .act[aria-pressed="true"] svg{fill:currentColor}
 
-.strip{padding-block:18px;border-bottom:1px solid var(--line)}
-.strip h4{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.srow{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin-inline:-18px;padding-inline:18px}
-.srow::-webkit-scrollbar{display:none}
-.sthumb{flex:none;width:118px;aspect-ratio:9/16;border-radius:12px;overflow:hidden;position:relative;background:#000}
-.sthumb img{width:100%;height:100%;object-fit:cover}
-.sthumb span{position:absolute;left:6px;right:6px;bottom:6px;color:#fff;font-size:11px;font-weight:600;line-height:1.25;text-shadow:0 1px 4px rgba(0,0,0,.8);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-align:left}
 .sentinel{padding:28px 0;text-align:center;color:var(--muted);font-size:13px}
 .empty{padding:56px 10px;text-align:center;color:var(--muted)}
 
-/* Shorts: ecran întreg, derulare verticală */
-#v-shorts{position:fixed;inset:0;z-index:4;background:#000;overflow-y:auto;scroll-snap-type:y mandatory}
-.short{height:calc(100dvh - 62px - env(safe-area-inset-bottom,0px));scroll-snap-align:start;display:grid;place-items:center;position:relative;padding-top:env(safe-area-inset-top,0px)}
-.sframe{height:100%;aspect-ratio:9/16;max-width:100%;position:relative;background:#000}
-.sframe img{width:100%;height:100%;object-fit:cover}
-.sframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-
 /* player unic, poziționat peste clipul activ; controalele sunt ale aplicației */
 #stage{position:fixed;z-index:3;background:#000;overflow:hidden;border-radius:14px;pointer-events:none}
-#stage.short{border-radius:0;z-index:6}
 #stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
-#stage iframe.ytoff{opacity:0;visibility:hidden}
-#stage.short iframe{transform:scale(1.02)}
 #cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .2s ease;pointer-events:none}
 #stage:not(.loading) #cover{opacity:0}
 #stage.ad iframe{pointer-events:auto}
 #touch{position:absolute;inset:0;display:none;pointer-events:auto;touch-action:none}
-#stage.short #touch{display:block}
 #stage.full{inset:0!important;top:0!important;left:0!important;width:100vw!important;height:100dvh!important;border-radius:0;z-index:9;transform:none!important}
 #stage.full iframe{transform:none}
 #stage.full .ctl{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));padding-left:calc(8px + env(safe-area-inset-left,0px));padding-right:calc(8px + env(safe-area-inset-right,0px))}
 #stage.full #touch{display:block}
-#stage.short #c-full,#stage.short #c-yt{display:none}
-#stage.short.ad #touch{display:none}
 .unmute{pointer-events:none}
 .big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;opacity:0;transition:opacity .2s}
 #stage.paused .big{opacity:1}
 .big svg{width:26px;height:26px;fill:#fff;margin-left:4px}
 .unmute{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.65);color:#fff;font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:999px}
-#stage.short .unmute{top:calc(14px + env(safe-area-inset-top,0px))}
 .ctl{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:4px;padding:18px 8px 6px;background:linear-gradient(transparent,rgba(0,0,0,.65));color:#fff;transition:opacity .3s}
-#stage.idle .ctl,#stage.idle .sover{opacity:0}
-.ctl button,.sside2 button{pointer-events:auto;width:36px;height:36px;display:grid;place-items:center;color:#fff;flex:none}
+#stage.idle .ctl{opacity:0}
+.ctl button{pointer-events:auto;width:36px;height:36px;display:grid;place-items:center;color:#fff;flex:none}
 .ctl svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 #c-play svg{fill:#fff;stroke:none;width:16px;height:16px}
 .ctl input[type=range]{pointer-events:auto;flex:1;min-width:0;accent-color:#fff;height:28px;padding:0;margin:0;background:none;border:0}
 .ctl time{font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sover{display:none}
-#stage.short .sover{display:block;transition:opacity .3s}
-.sinfo2{position:absolute;left:16px;right:70px;bottom:64px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.9)}
-.sinfo2 b{display:block;font-size:14px}
-.sinfo2 span{font-size:13px;opacity:.92;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.sside2{position:absolute;right:10px;bottom:72px;display:grid;gap:12px}
-.sside2 button{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.16)}
-.sside2 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
-.sside2 button[aria-pressed="true"] svg{fill:currentColor}
 
 h2{font-size:18px;margin:22px 0 8px;letter-spacing:-.01em}
 .row{display:flex;align-items:center;gap:12px;padding-block:12px;border-bottom:1px solid var(--line)}
@@ -598,21 +568,12 @@ header{background:color-mix(in srgb,var(--bg) 70%,transparent);-webkit-backdrop-
 .chip{background:var(--glass);border:1px solid var(--glass-b);transition:background .2s,color .2s}
 .chips{gap:8px}
 #chips .chip{flex:1;text-align:center;padding:8px 12px;font-size:14px}
-.sitem{padding-block:6px}
-.scard{position:relative;display:block;width:min(74%,320px);margin:0 auto;aspect-ratio:9/16;border-radius:22px;overflow:hidden;background:#000;border:1px solid var(--glass-b);box-shadow:0 18px 50px rgba(0,0,0,.35)}
-.scard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.scard .pb{position:absolute;inset:0;display:grid;place-items:center}
-.sbadge{position:absolute;top:12px;left:12px;z-index:2;display:flex;align-items:center;gap:5px;padding:5px 10px 5px 8px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.sbadge svg{width:12px;height:12px;fill:#fff}
-.stl{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:40px 14px 14px;text-align:left;color:#fff;font-size:13.5px;line-height:1.35;background:linear-gradient(transparent,rgba(0,0,0,.78))}
-.stl b{display:block;font-size:12.5px;opacity:.85;margin-bottom:3px}
 .chip[aria-pressed="true"]{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 4px 16px color-mix(in srgb,var(--accent) 35%,transparent)}
 .newpill{background:var(--grad);color:#fff;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 40%,transparent)}
 .player{border-radius:18px;box-shadow:0 0 0 1px var(--line),0 10px 30px rgba(0,0,0,.12)}
 #stage{border-radius:18px}
 .pbtn{background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .pbtn svg{fill:#fff}
-.sthumb{border-radius:16px}
 .btn{background:var(--grad);color:#fff;border-radius:14px;box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 30%,transparent);transition:transform .15s}
 .btn:active{transform:scale(.97)}
 .btn.ghost{background:var(--soft);color:var(--ink);box-shadow:none}
@@ -630,18 +591,7 @@ h2{font-family:var(--display);font-weight:600;letter-spacing:-.02em}
 #v-set>h2:first-child,#v-saved .ptitle{margin-top:calc(16px + env(safe-area-inset-top,0px))}
 #v-saved .ptitle{margin-top:4px}
 main.wrap{padding-bottom:calc(108px + env(safe-area-inset-bottom,0px))}
-/* Shorts pe tot ecranul: fiecare clip are exact înălțimea ecranului, deci sub bară nu se mai vede clipul următor */
-.short{height:100%}
-#stage.short .sinfo2{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
-#stage.short .sside2{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 .toast{bottom:calc(98px + env(safe-area-inset-bottom,0px));background:var(--glass);color:var(--ink);border:1px solid var(--glass-b);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 8px 24px rgba(0,0,0,.15);font-weight:600}
-/* bara cu persoane deasupra Shorts-urilor */
-#s-people{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;z-index:7;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 12px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent)}
-#s-people::-webkit-scrollbar{display:none}
-#s-people button{flex:none;display:flex;align-items:center;gap:5px;padding:7px 12px;border-radius:999px;font:600 12.5px/1 var(--sans);color:#fff;background:rgba(20,20,26,.45);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-#s-people button small{font-size:10.5px;opacity:.6;font-weight:600}
-#s-people button[aria-pressed="true"]{background:#fff;color:#111;border-color:#fff}
-#stage.short .unmute{top:calc(56px + env(safe-area-inset-top,0px))!important}
 /* bara de navigare: plutește, din sticlă, cu un indicator care alunecă */
 nav{left:50%;right:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(calc(100% - 24px),440px);padding:6px;border-radius:26px;
   background:var(--glass);border:1px solid var(--glass-b);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:0 12px 34px rgba(0,0,0,.16);justify-content:space-between}
@@ -971,10 +921,8 @@ nav.dark .tab[aria-selected="true"]{color:#fff}
 #nc-intro.long b{animation-delay:.55s;animation-duration:.4s}#nc-intro.long .nci-l{animation-delay:.6s;animation-duration:.5s}
 @keyframes nciR{to{stroke-dashoffset:0}}@keyframes nciD{to{stroke-dashoffset:0}}@keyframes nciT{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes nciL{to{transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){#nc-intro *{animation-duration:.01s!important;animation-delay:0s!important}}
-.shbtn{display:flex;align-items:center;gap:5px;padding:6px 11px 6px 8px;border-radius:999px;font-size:12.5px;font-weight:700;background:var(--glass);border:1px solid var(--glass-b);color:var(--ink)}
-.shbtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 /* NoFap */
-#v-azi .subnav button{font-size:12.5px;padding:8px 3px}
+#v-azi .subnav button{font-size:12.5px;padding:8px 2px}
 .nf-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px}.nf-hd h3{margin:0}
 .nf-clock{display:grid;justify-items:center;gap:10px;margin:6px 0 16px}
 .nf-days{display:flex;align-items:baseline;gap:8px;padding:14px 26px;border-radius:22px;background:linear-gradient(135deg,var(--accent),var(--accent2,var(--accent)));color:#fff}
@@ -1340,8 +1288,8 @@ button,a,label,summary{touch-action:manipulation}
 .enter .plist .prow{animation:rise .4s var(--ease) both}
 .enter .plist .prow:nth-child(1){animation-delay:.12s}.enter .plist .prow:nth-child(2){animation-delay:.15s}.enter .plist .prow:nth-child(3){animation-delay:.18s}.enter .plist .prow:nth-child(4){animation-delay:.21s}.enter .plist .prow:nth-child(5){animation-delay:.24s}.enter .plist .prow:nth-child(n+6){animation-delay:.27s}
 /* răspuns la atingere */
-.btn,.chip,.nchip,.tab,.pgo,.link,.gear,.xpchip,.refresh,.subnav button,.back,.sagecard,.sg-ic,.sg-send,.sg-sugs button,.sg-acts button,.pre,.gbtn,.pnew,.pdel,.pchk,.act,.nsum,.shbtn,.sg-models button{transition:transform .22s var(--ease),background-color .2s,color .2s,opacity .2s,box-shadow .2s}
-.btn:active,.chip:active,.nchip:active,.pgo:active,.gear:active,.xpchip:active,.refresh:active,.back:active,.sg-ic:active,.sg-send:active,.sg-sugs button:active,.sg-acts button:active,.pre:active,.gbtn:active,.pnew:active,.pdel:active,.nsum:active,.shbtn:active,.sg-models button:active{transform:scale(.95)}
+.btn,.chip,.nchip,.tab,.pgo,.link,.gear,.xpchip,.refresh,.subnav button,.back,.sagecard,.sg-ic,.sg-send,.sg-sugs button,.sg-acts button,.pre,.gbtn,.pnew,.pdel,.pchk,.act,.nsum,.sg-models button{transition:transform .22s var(--ease),background-color .2s,color .2s,opacity .2s,box-shadow .2s}
+.btn:active,.chip:active,.nchip:active,.pgo:active,.gear:active,.xpchip:active,.refresh:active,.back:active,.sg-ic:active,.sg-send:active,.sg-sugs button:active,.sg-acts button:active,.pre:active,.gbtn:active,.pnew:active,.pdel:active,.nsum:active,.sg-models button:active{transform:scale(.95)}
 .tab:active svg{transform:scale(.86)}.subnav button:active{transform:scale(.94)}.link:active{opacity:.5}
 .sagecard:active,.prow:has(.pchk:active){transform:scale(.985)}
 .prow{transition:transform .22s var(--ease),opacity .3s}
@@ -1406,6 +1354,58 @@ button,a,label,summary{touch-action:manipulation}
 .pld svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 .pl-empty{font-size:13.5px;line-height:1.45;color:var(--muted);padding:8px 4px}
 .pl-cr{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.4}
+/* ══ Planul pe 2027: cartonașe, trimestru, obiceiul lunii, duminica, ziua ══ */
+.p27c{margin:0 0 14px;padding:14px;border-radius:22px;background:var(--card);border:1px solid var(--line)}
+.p27c-h{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left}
+.p27c-h b{font-family:var(--display);font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}.p27c-h span{flex:1;font-size:13px;color:var(--muted)}.p27c-h em{font-style:normal;color:var(--muted);font-size:20px;line-height:1}
+.p27c ol{list-style:none;margin:10px 0 0;padding:0;counter-reset:g;display:grid;gap:5px}
+.p27c li{counter-increment:g;display:flex;gap:9px;align-items:baseline;font-size:15px;line-height:1.35;font-weight:600}
+.p27c li::before{content:counter(g);flex:none;width:14px;font:600 13px/1 var(--serif);color:var(--muted)}
+.p27c li.ok{opacity:.55;text-decoration:line-through}
+.p27-day{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.p27-day small{display:block;font-size:12.5px;color:var(--muted)}.p27-day>b{display:block;font-size:15px;line-height:1.35}
+.p27-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+.p27-two button{min-height:52px;padding:8px 12px;border-radius:15px;text-align:left;background:var(--soft);border:1.5px solid transparent;font-size:13px;line-height:1.3}
+.p27-two button b{display:block;font-size:14px}.p27-two button span{display:block;color:var(--muted);overflow-wrap:anywhere}
+.p27-two button[aria-pressed="true"]{border-color:var(--live);background:color-mix(in srgb,var(--live) 14%,var(--soft))}
+.p27-two button[aria-pressed="true"] b::after{content:" ✓";color:var(--live)}
+.p27-n{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:10px 12px;border-radius:15px;text-align:left;font-size:13.5px;line-height:1.35;background:color-mix(in srgb,#f59f00 14%,var(--soft))}
+.p27-n em{margin-left:auto;font-style:normal;color:var(--muted)}
+.p27c.p27e{display:flex;align-items:center;gap:14px;width:100%;text-align:left}.p27c.p27e i{font:600 25px/1 var(--display);font-style:normal;color:var(--accent)}
+.p27c.p27e span{flex:1}.p27c.p27e b{display:block}.p27c.p27e small{color:var(--muted);font-size:13px;line-height:1.35;display:block}
+.p27h{padding:4px 0 2px}.p27h h2{margin:0;font-family:var(--display);font-size:54px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.p27h p{margin:6px 0 14px;color:var(--muted);font-size:14.5px}
+.p27map{display:block;width:100%;height:auto}.p27map text{font:600 9px var(--sans);fill:var(--muted)}
+.p27map .d{fill:color-mix(in srgb,var(--ink) 13%,transparent)}.p27map .f,.p27map .m{fill:var(--live)}.p27map .x{fill:none;stroke:#f59f00;stroke-width:1.2}.p27map .t{fill:none;stroke:var(--accent);stroke-width:1.5}
+.p27leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;font-size:12px;color:var(--muted)}.p27leg span{display:flex;align-items:center;gap:6px}
+.p27leg i{width:9px;height:9px;border-radius:50%;background:var(--live)}.p27leg i.m{width:5px;height:5px}.p27leg i.x{background:none;border:1.5px solid #f59f00}
+.p27s{margin-top:30px}.p27s>h3{margin:0;font-family:var(--display);font-size:21px;line-height:1.2}.p27s>h3 small{display:block;font:600 12.5px var(--sans);color:var(--accent);margin-bottom:3px}
+.p27s>p{margin:5px 0 12px;color:var(--muted);font-size:14.5px;line-height:1.45}
+.p27k{position:relative;display:block;width:100%;margin-bottom:10px;padding:0 16px;text-align:left;border-radius:8px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);box-shadow:0 6px 16px rgba(0,0,0,.07)}
+.p27k span{display:block;padding:9px 0 7px;border-bottom:1px solid var(--rule);font:500 16.5px/1.35 var(--serif);overflow-wrap:anywhere}.p27k span:last-of-type{border:0}
+.p27k small{display:block;font:600 11.5px/1.3 var(--sans);color:var(--muted)}.p27k span:first-child{font-size:20px;font-weight:600}.p27k u{text-underline-offset:3px;text-decoration-thickness:1.5px}
+.p27k.ok{opacity:.6}.p27k .stamp{position:absolute;right:14px;top:12px;font:700 12px var(--sans);color:var(--live)}
+.p27k .tip{padding:0 0 11px;border:0;font:500 13px/1.4 var(--sans);color:var(--muted)}
+.p27a{display:block;width:100%;padding:13px;border-radius:15px;border:1.5px dashed color-mix(in srgb,var(--ink) 22%,transparent);font-weight:650;font-size:14.5px;color:var(--accent)}
+.p27l{margin-top:12px}.p27l summary{color:var(--muted);font-size:14px;padding:6px 0}.p27l .p27r{margin-top:7px}
+.p27r{display:flex;align-items:center;gap:10px;width:100%;padding:11px 13px;border-radius:15px;background:var(--card);border:1px solid var(--line);text-align:left;font-size:14.5px;line-height:1.4;margin-bottom:8px}
+.p27r>span{flex:1;min-width:0;overflow-wrap:anywhere}.p27r b{font-weight:650}.p27r small{display:block;color:var(--muted);font-size:13px}.p27r em{font-style:normal;color:var(--muted)}
+.p27t{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;margin:0 -18px 12px;padding:2px 18px}.p27t::-webkit-scrollbar{display:none}
+.p27t button{flex:1 0 auto;min-width:46px;min-height:38px;padding:6px 11px;border-radius:12px;background:var(--soft);font-size:13.5px;font-weight:650;color:var(--muted)}
+.p27t button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}.p27t button.has::after{content:"";display:block;width:5px;height:5px;margin:2px auto 0;border-radius:50%;background:var(--live)}
+.p27b{padding:15px;border-radius:20px;background:var(--card);border:1px solid var(--line)}.p27b h4{margin:0 0 2px;font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.p27b dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:9px 0 0;font-size:14px;line-height:1.4}.p27b dt{color:var(--muted)}.p27b dd{margin:0;overflow-wrap:anywhere}
+.p27g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:13px}.p27g small{text-align:center;font-size:11px;color:var(--muted)}
+.p27g button,.p27g i{height:40px;min-width:0;display:grid;place-items:center;border-radius:11px;font:600 13px var(--sans);font-style:normal;background:var(--soft);color:var(--ink);font-variant-numeric:tabular-nums}
+.p27g .off{opacity:.38}.p27g .f{background:var(--live);color:#fff}.p27g .m{background:color-mix(in srgb,var(--live) 26%,var(--soft))}.p27g .x{box-shadow:inset 0 0 0 1.5px #f59f00}.p27g .p27now{outline:2px solid var(--accent);outline-offset:1px}
+@media (prefers-color-scheme:dark){.p27g .f{color:#0e0f12}}
+.p27f textarea,.p27f input{width:100%;font:500 16px/1.4 var(--sans);color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:13px;padding:11px 12px;resize:vertical}
+.p27f h3{font-size:20px}.p27f label{font-size:13.5px;color:var(--ink);font-weight:600}.p27f label small{font-weight:500;color:var(--muted);font-size:12.5px}
+.p27f .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.p27f .seg label{position:relative}.p27f .seg input{position:absolute;opacity:0;width:100%;height:100%;margin:0}
+.p27f .seg span{display:grid;place-items:center;min-height:44px;border-radius:13px;background:var(--soft);border:1.5px solid transparent;font-size:14px}.p27f .seg input:checked+span{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--soft))}.p27f .seg input:focus-visible+span{outline:2px solid var(--accent)}
+.p27f .fs{font-size:13.5px;font-weight:600}.p27f .sg{display:flex;flex-wrap:wrap;gap:6px}.p27f .sg button{padding:8px 11px;border-radius:11px;background:var(--soft);font-size:13px;text-align:left}
+.p27f .del{color:#e03131;font-size:14px;font-weight:600;padding:8px}.p27f .chk{display:flex;align-items:center;gap:10px;font-weight:500}.p27f .chk input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
+.p27f .facts{margin:0;padding:11px 13px;border-radius:13px;background:var(--soft);font-size:14px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -1422,7 +1422,6 @@ button,a,label,summary{touch-action:manipulation}
     <div class="bar">
       <div class="logo"><img src="brand/emblem-96.png" alt=""><span>IMPERIUM</span></div>
       <div class="live"><span class="dot"></span><span id="upd">live</span></div>
-      <button class="shbtn" id="go-shorts" aria-label="Shorts" hidden><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 9.5l4 2.5-4 2.5z"/></svg>Shorts</button>
       <button class="refresh musbtn" id="mus-h" aria-label="Muzică"></button>
       <button class="refresh" id="refresh" aria-label="Reîmprospătează"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
     </div>
@@ -1438,8 +1437,10 @@ button,a,label,summary{touch-action:manipulation}
       <div class="azi-hd"><div><small id="az-date"></small>
       <h2 id="az-hi" class="azhi1">Bună ziua</h2></div><div class="az-tools"><button class="xpchip" id="xp-chip" aria-label="Nivelul tău"></button><button class="gear" id="az-set" aria-label="Setări"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></div></div>
     </div>
-    <div class="subnav" data-subnav="azi"><button data-sub="azi">Azi</button><button data-sub="minte">Minte</button><button data-sub="obiective">Obiective</button><button data-sub="raport">Raport</button><button data-sub="nofap">NoFap</button></div>
+    <div class="subnav" data-subnav="azi"><button data-sub="azi">Azi</button><button data-sub="2027">2027</button><button data-sub="minte">Minte</button><button data-sub="obiective">Obiective</button><button data-sub="raport">Raport</button><button data-sub="nofap">NoFap</button></div>
+    <div class="subpg" data-of="azi" data-subpg="2027" hidden><div id="p27-root"></div></div>
     <div class="subpg" data-of="azi" data-subpg="azi">
+    <div id="az-27"></div>
     <div class="sec plan">
       <div class="plan-hd"><div class="plan-ring" id="pl-ring"></div><div class="plan-tt"><h3>Planul zilei</h3><span class="muted" id="hb-score"></span></div><button class="link" id="hb-edit">Editează</button></div>
       <div class="plist" id="habits"></div>
@@ -1522,10 +1523,10 @@ button,a,label,summary{touch-action:manipulation}
   </section>
   <section id="v-set" hidden>
     <button class="back" id="set-back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Azi</button>
-    <div class="subnav" data-subnav="set"><button data-sub="gen">General</button><button data-sub="muz">Muzică</button><button data-sub="sho">Shorts</button><button data-sub="con">Conținut</button></div>
+    <div class="subnav" data-subnav="set"><button data-sub="gen">General</button><button data-sub="muz">Muzică</button><button data-sub="con">Conținut</button></div>
     <div class="subpg" data-of="set" data-subpg="gen">
     <h2>IMPERIUM</h2>
-    <div class="stats"><div><b id="st-v">0</b><small>clipuri</small></div><div><b id="st-s">0</b><small>shorts</small></div><div><b id="st-q">0</b><small>citate și idei</small></div></div>
+    <div class="stats"><div><b id="st-v">0</b><small>clipuri</small></div><div><b id="st-q">0</b><small>citate și idei</small></div></div>
     <p class="note" id="st-u"></p>
 
     <h2>Reamintire jurnal</h2>
@@ -1574,23 +1575,16 @@ button,a,label,summary{touch-action:manipulation}
     <input type="file" id="my-mus-in" accept="audio/*,.m4a,.mp3,.aac,.wav" multiple hidden>
 
     </div>
-    <div class="subpg" data-of="set" data-subpg="sho" hidden>
-    <h2>Shorts pentru tine</h2>
-    <p class="note">Apeși inima pe un Short și îți arăt mai des genul ăla (aceeași persoană, aceleași teme). Contează și cât te uiți: cele văzute până la capăt urcă, cele sărite repede coboară. Un sfert rămân mereu noutăți, ca să descoperi.</p>
-    <p class="note" id="tz-st"></p>
-    <div class="hadd-b"><button class="btn ghost" id="tz-reset">Resetează preferințele</button></div>
-
-    </div>
     <div class="subpg" data-of="set" data-subpg="con" hidden>
     <h2>Adaugă un clip</h2>
     <form id="addv">
-      <input id="vurl" placeholder="Lipește linkul YouTube (și Shorts)" autocomplete="off">
+      <input id="vurl" placeholder="Lipește linkul unui film YouTube" autocomplete="off">
       <select id="vcat"></select>
       <button class="btn" type="submit">Adaugă în feed</button>
     </form>
 
     <h2>Persoane urmărite</h2>
-    <p class="note">La fiecare 2 ore aduc automat clipurile noi de pe canalele lor oficiale, plus Shorts și podcasturi cu ei de pe alte conturi.</p>
+    <p class="note">La fiecare 2 ore aduc automat filmele lungi noi de pe canalele lor oficiale, plus interviuri și podcasturi cu ei de pe alte conturi. Fără Shorts.</p>
     <div id="chans"></div>
     <h2>YouTube Premium și reclamele</h2>
     <p class="note">Pe iPhone, player-ul YouTube din interiorul aplicației nu poate vedea contul tău Premium: Apple blochează cookie-urile YouTube în aplicațiile web de pe ecran (protecția de urmărire din Safari). De aceea logarea de aici nu ajută și linkul te aruncă în aplicația YouTube.</p>
@@ -1600,17 +1594,14 @@ button,a,label,summary{touch-action:manipulation}
   </section>
 </main>
 
-<section id="v-shorts" hidden></section>
 <section id="v-nextcar" hidden></section>
 
 <div id="stage" class="loading" hidden>
-  <div id="yt"></div><div id="yt2"></div>
+  <div id="yt"></div>
   <img id="cover" alt="">
   <div id="touch"></div>
   <span class="big"><svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z"/></svg></span>
   <span class="unmute" id="unmute" hidden>Atinge pentru sunet</span>
-  <div class="sover"><div class="sinfo2"><b id="s-who"></b><span id="s-t"></span></div>
-    <div class="sside2"><button id="s-save" data-a="save" aria-label="Îmi place"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button><button id="s-hide" data-a="hide" aria-label="Nu-mi mai arăta"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
   <div class="ctl">
     <button id="c-play" aria-label="Play / pauză"></button>
     <button id="c-back" aria-label="Înapoi 10 secunde"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><text x="12" y="15.5" font-size="7" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">10</text></svg></button>
@@ -1751,7 +1742,7 @@ let FEED={updated:null,items:[]};
 const quotes=(window.QUOTES||[]).map((q,i)=>({k:"q",id:"q"+i,t:q[0],who:q[1],src:q[2],c:q[3]}));
 const ideas=(window.IDEAS||[]).map((x,i)=>({k:"i",id:"i"+i,...x}));
 const threads=(window.THREADS||[]).map((x,i)=>({k:"t",id:"t"+i,...x}));
-const vids=()=>[...S.clips,...FEED.items].filter(v=>!S.hidden.includes(v.id));
+const vids=()=>[...S.clips,...FEED.items].filter(v=>!v.s&&!S.hidden.includes(v.id));   // doar filme lungi
 const byId=id=>quotes.find(x=>x.id===id)||ideas.find(x=>x.id===id)||threads.find(x=>x.id===id)||S.clips.find(v=>v.id===id)||FEED.items.find(v=>v.id===id);
 
 const placeholderDate=iso=>!iso||iso.startsWith("2026-01-01");
@@ -1784,13 +1775,13 @@ function mix(arr){
     .sort((a,b)=>a[0]-b[0]).map(p=>p[1]);
 }
 
-// generator de feed infinit: clipuri, citate, idei și benzi de Shorts, amestecate fără sfârșit
-// două secțiuni: „Învățături” (citate, idei, threaduri și Shorts) și „Video” (clipurile lungi)
+// generator de feed infinit: clipuri, citate și idei, amestecate fără sfârșit
+// două secțiuni: „Învățături” (citate, idei, threaduri) și „Video” (clipurile lungi)
 let cat=["video","news"].includes(S.fmode)?S.fmode:"main", gen=null;
 function makeGen(){
   const ok=x=>!S.hidden.includes(x.id);
   const all=vids().filter(ok);
-  const src={v:all.filter(v=>!v.s),s:all.filter(v=>v.s),q:quotes.filter(ok),i:ideas.filter(ok),t:threads.filter(ok)};
+  const src={v:all,q:quotes.filter(ok),i:ideas.filter(ok),t:threads.filter(ok)};
   const pools={},idx={},last={};
   for(const k in src){pools[k]=mix(src[k]);idx[k]=0}
   // nu pune două clipuri de la aceeași persoană unul după altul
@@ -1798,20 +1789,17 @@ function makeGen(){
   const stale=k=>{const pl=pools[k];if(!pl||!pl.length)return true;const x=pl[idx[k]%pl.length],t=S.seen[x.id];return !!t&&Date.now()-t<20*36e5};
   const take=k=>{
     if(!pools[k].length)return null;
-    if(k!=="v"&&k!=="s"&&stale(k)){const alt=["q","i","t"].find(o=>o!==k&&!stale(o));if(alt)k=alt}
+    if(k!=="v"&&stale(k)){const alt=["q","i","t"].find(o=>o!==k&&!stale(o));if(alt)k=alt}
     if(idx[k]>=pools[k].length){pools[k]=mix(src[k]);idx[k]=0}
     const pl=pools[k],j=idx[k];
     for(let m=j;m<Math.min(pl.length,j+10);m++){if((pl[m].who||pl[m].ch)!==last[k]){[pl[j],pl[m]]=[pl[m],pl[j]];break}}
     const x=pl[idx[k]++];last[k]=x.who||x.ch;return x};
   const pattern=cat==="video"?["v"]:["q","t","q","i","q","t","q","i"];
-  const starts=pattern.map((k,i)=>k==="S"?-1:i).filter(i=>i>=0);
-  let step=starts[Math.random()*starts.length|0];   // fiecare refresh începe în alt punct
+  let step=Math.random()*pattern.length|0;   // fiecare refresh începe în alt punct
   return n=>{
     const out=[];let guard=0;
     while(out.length<n&&guard++<n*6){
       const k=pattern[step++%pattern.length];
-      if(k==="S"){const row=[];for(let j=0;j<8;j++){const s=take("s");if(s&&!row.includes(s))row.push(s)}if(row.length>=3)out.push({k:"strip",row});continue}
-      if(k==="s"){const s=take("s");if(s)out.push({...s,k:"short1"});continue}
       const x=cat==="video"?take("v"):(take(k)||take("q")||take("i"));
       if(x)out.push(x.k?x:{k:"v",...x});
     }
@@ -1888,7 +1876,7 @@ const qio=new IntersectionObserver(es=>es.forEach(e=>e.target.classList.toggle("
 function watchQuotes(root){root.querySelectorAll(".qcard:not([data-w])").forEach(c=>{c.dataset.w=1;qio.observe(c)})}
 // ── pop-up cu citatul pe tot ecranul, cu coloană sonoră cinematică ──
 let qpId=null;
-// citatele se derulează ca Shorts-urile: glisezi în sus → următorul, în jos → cel dinainte, în lateral → închizi
+// citatele se derulează pe verticală: glisezi în sus → următorul, în jos → cel dinainte, în lateral → închizi
 let qpSeq=[],qpI=0;
 function qpFill(x){
   const a=artFor(x),url=a?`art/${a.f}`:"";
@@ -2043,8 +2031,6 @@ function actions(x,copy){
 const dotc=c=>`<span class="cat" style="background:var(--c-${c||"int"})"></span>`;
 const thumb=id=>`<img loading="lazy" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="">`;
 function render(x){
-  if(x.k==="short1")return `<article class="item sitem"><button class="scard" data-short="${x.id}" aria-label="Deschide Short-ul">${thumb(x.id)}<span class="sbadge"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Shorts</span>${playBtn}<span class="stl"><b>${esc(x.who||x.ch||"")}</b>${esc(x.t)}</span></button></article>`;
-  if(x.k==="strip")return `<div class="strip"><h4>Shorts</h4><div class="srow">${x.row.map(s=>`<button class="sthumb" data-short="${s.id}">${thumb(s.id)}<span>${esc(s.t)}</span></button>`).join("")}</div></div>`;
   if(x.k==="q")return `<article class="item qitem">
     <figure class="qcard" data-q="${esc(x.id)}">${qVisual(x)}<span class="qcat">${CATS[x.c]||""}</span>
       <figcaption><p class="qt${x.t.length>80?" l":x.t.length>50?" m":""}">„${esc(x.t)}”</p><span>— <b>${esc(x.who)}</b>${x.src?", "+esc(x.src):""}</span>${qCredit(x)}</figcaption></figure>
@@ -2074,52 +2060,30 @@ function more(){
   const batch=gen(14);
   if(!batch.length){$("feed").innerHTML=`<div class="empty">${cat==="video"?"Clipurile apar aici după prima actualizare automată.":"Nimic aici încă."}</div>`;$("sentinel").hidden=true;return}
   $("sentinel").hidden=false;
-  markSeen(batch.flatMap(x=>x.k==="strip"?x.row.map(s=>s.id):[x.id]));
+  markSeen(batch.map(x=>x.id));
   $("feed").insertAdjacentHTML("beforeend",batch.map(render).join(""));
   watchPlayers($("feed"));watchQuotes($("feed"));
 }
 new IntersectionObserver(e=>{if(e[0].isIntersecting&&gen&&!$("v-feed").hidden)more()},{rootMargin:"900px"}).observe($("sentinel"));
 
 function chips(){
-  $("chips").innerHTML=[["main","Învățături"],["video","Video"],["shorts","Shorts"],["news","Știri"]].map(([k,v])=>`<button class="chip" data-c="${k}" aria-pressed="${k===cat}">${v}</button>`).join("");
+  $("chips").innerHTML=[["main","Învățături"],["video","Video"],["news","Știri"]].map(([k,v])=>`<button class="chip" data-c="${k}" aria-pressed="${k===cat}">${v}</button>`).join("");
 }
 
 // ── un singur player YouTube, refolosit pentru toate clipurile ──
 // Sunetul e pornit mereu: prima atingere oriunde în aplicație îl deblochează pentru toată sesiunea.
 // Subtitrarea e oprită. Controalele sunt ale aplicației (play, bară, -10s, sunet).
-let ytReady=false, P=null, active=null, activeShort=false, pending=null, userPaused=false, idleT=null, adT=null;
+let ytReady=false, P=null, active=null, pending=null, userPaused=false, idleT=null, adT=null;
 let wantSound=S.sound!==false;      // preferința ta (implicit: cu sunet)
 let unlocked=false;                  // browserul a permis sunetul în sesiunea asta
 const stage=$("stage"), cover=$("cover");
-const boxId=b=>b.dataset.vid||b.dataset.sid;
+const boxId=b=>b.dataset.vid;
 const fmt=s=>{s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,"0");return h?`${h}:${String(m).padStart(2,"0")}:${x}`:`${m}:${x}`};
-// două playere: unul se vede, celălalt încarcă în liniște Short-ul următor → la swipe pornește imediat
-let Q=null,qReady=false;
 const PV={autoplay:1,mute:1,controls:0,disablekb:1,fs:0,iv_load_policy:3,rel:0,playsinline:1,modestbranding:1,cc_load_policy:0,origin:location.origin};
-const ifr=pl=>{try{return pl.getIframe()}catch(e){return null}};
 window.onYouTubeIframeAPIReady=()=>{
   P=new YT.Player("yt",{width:"100%",height:"100%",playerVars:PV,
     events:{onReady:()=>{ytReady=true;P.mute();if(pending){const b=pending;pending=null;active=null;activate(b)}},onStateChange:onState}});
-  Q=new YT.Player("yt2",{width:"100%",height:"100%",playerVars:PV,
-    events:{onReady:()=>{qReady=true;Q.mute();const f=ifr(Q);if(f)f.classList.add("ytoff");preloadNext()},onStateChange:onState}});
 };
-// Short-ul de după cel activ (în ordinea din listă)
-function nextShortId(){
-  if(!activeShort||!active)return null;
-  const cur=active.closest(".short");const nx=cur&&cur.nextElementSibling;
-  const f=nx&&nx.querySelector(".sframe");return f?f.dataset.sid:null;
-}
-function preloadNext(){
-  if(!qReady||!Q||!ytReady)return;
-  const id=nextShortId();if(!id||Q.preId===id)return;
-  Q.preId=id;Q.preOk=false;
-  try{Q.mute();Q.loadVideoById({videoId:id})}catch(e){Q.preId=null}
-}
-function swapPlayers(){
-  const old=P;P=Q;Q=old;
-  const fa=ifr(P),fb=ifr(Q);if(fa)fa.classList.remove("ytoff");if(fb)fb.classList.add("ytoff");
-  try{Q.pauseVideo();Q.mute()}catch(e){}Q.preId=null;Q.preOk=false;
-}
 (()=>{const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s)})();
 const noSubs=()=>{try{P.setOption("captions","track",{})}catch(e){}try{P.unloadModule("captions")}catch(e){}try{P.unloadModule("cc")}catch(e){}};
 
@@ -2142,32 +2106,19 @@ function position(){
 }
 let rafP=0;const queuePos=()=>{if(!rafP)rafP=requestAnimationFrame(()=>{rafP=0;position()})};
 addEventListener("scroll",queuePos,{passive:true});addEventListener("resize",queuePos);
-$("v-shorts").addEventListener("scroll",queuePos,{passive:true});
 
 function activate(box){
   if(!box||!box.isConnected)return;
   if(active===box){position();return}
-  swEnd();
-  active=box;activeShort=!!box.dataset.sid;userPaused=false;
+  active=box;userPaused=false;
   const id=boxId(box);
-  if(activeShort)sw={id,t:Date.now(),loops:0};
   markSeen([id]);
   cover.src=`https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-  stage.className="loading"+(activeShort?" short":"");stage.hidden=false;position();
+  stage.className="loading";stage.hidden=false;position();
   $("c-seek").value=0;$("c-time").textContent="0:00";
-  if(activeShort){const it=byId(id)||{};$("s-who").textContent=it.who||it.ch||"";$("s-t").textContent=it.t||"";
-    $("s-save").dataset.id=$("s-hide").dataset.id=id;$("s-save").setAttribute("aria-pressed",S.saved.includes(id))}
   if(!ytReady){pending=box;return}
-  if(activeShort&&Q&&qReady&&Q.preId===id){
-    // era deja încărcat în playerul din spate: îl aducem în față și pornește imediat
-    const ok=Q.preOk;swapPlayers();
-    try{P.seekTo(0,true)}catch(e){}
-    if(wantSound&&unlocked){P.unMute();P.setVolume(100)}else P.mute();
-    P.playVideo();if(ok){stage.classList.remove("loading")}
-  }else{
-    P.loadVideoById({videoId:id});
-    if(wantSound&&unlocked){P.unMute();P.setVolume(100)}else P.mute();
-  }
+  P.loadVideoById({videoId:id});
+  if(wantSound&&unlocked){P.unMute();P.setVolume(100)}else P.mute();
   // dacă YouTube rulează o reclamă, clipul nu „pornește” oficial: arătăm reclama (cu butonul ei de Skip)
   clearTimeout(adT);
   adT=setTimeout(()=>{if(active===box&&stage.classList.contains("loading")){stage.classList.remove("loading");stage.classList.add("ad")}},2000);
@@ -2177,23 +2128,19 @@ function deactivate(box){
   if(box&&active!==box)return;
   if(isFull&&!box)setFull(false);
   if(isFull&&box)return;                 // în ecran complet nu oprim clipul când derulează pagina dedesubt
-  swEnd();active=null;pending=null;stage.hidden=true;clearTimeout(adT);
+  active=null;pending=null;stage.hidden=true;clearTimeout(adT);
   try{P&&P.pauseVideo()}catch(e){}
 }
 function onState(e){
   const s=e.data;
-  if(e.target&&Q&&e.target===Q){        // playerul din spate: doar încarcă, nu se aude și nu se vede
-    if(s===1&&Q.preId){try{Q.pauseVideo();Q.seekTo(0,true);Q.mute()}catch(_){}Q.preOk=true}
-    return;
-  }
-  if(s===1){clearTimeout(adT);stage.classList.remove("loading","paused","ad");noSubs();wake();if(activeShort)setTimeout(preloadNext,400)}
+  if(s===1){clearTimeout(adT);stage.classList.remove("loading","paused","ad");noSubs();wake()}
   if(s===2&&!userPaused&&active){
     // browserul a blocat pornirea cu sunet: continuăm fără sunet până la prima atingere
     if(!P.isMuted()){P.mute();unlocked=false;showUnmute();P.playVideo();return}
     stage.classList.add("paused");
   }
   if(s===2&&userPaused)stage.classList.add("paused");
-  if(s===0){if(activeShort){if(sw)sw.loops++;P.seekTo(0,true);P.playVideo()}else{stage.classList.add("paused");userPaused=true}}
+  if(s===0){stage.classList.add("paused");userPaused=true}
 }
 function soundIsOn(){return wantSound&&unlocked}
 function showUnmute(){
@@ -2237,25 +2184,14 @@ $("c-full").addEventListener("click",e=>{e.stopPropagation();setFull(!isFull)});
 $("c-yt").addEventListener("click",e=>{e.stopPropagation();if(!active)return;const id=boxId(active);let t=0;try{t=Math.floor(P.getCurrentTime()||0)}catch(_){}try{P.pauseVideo()}catch(_){}userPaused=true;location.href=`https://www.youtube.com/watch?v=${id}${t>5?"&t="+t+"s":""}`});
 $("c-snd").addEventListener("click",e=>{e.stopPropagation();if(soundIsOn())muteByUser();else unlockSound()});
 
-// Shorts: swipe-ul îl gestionăm noi (player-ul stă deasupra listei și pe iPhone ar bloca derularea)
+// ecran complet: atingerile le prindem noi (altfel player-ul YouTube și-ar arăta propriile butoane)
 (()=>{
-  const t=$("touch");let y0=0,x0=0,t0=0,moved=false;
-  const shorts=$("v-shorts");
-  const go=dir=>{const h=shorts.clientHeight,k=Math.max(0,Math.round(shorts.scrollTop/h+dir));
-    shorts.scrollTo({top:k*h,behavior:"smooth"});
-    const el=shorts.querySelectorAll(".short")[k],f=el&&el.querySelector(".sframe");if(f&&f!==active)activate(f)};
-  t.addEventListener("touchstart",e=>{const p=e.touches[0];y0=p.clientY;x0=p.clientX;t0=Date.now();moved=false},{passive:true});
-  t.addEventListener("touchmove",e=>{e.preventDefault();const dy=e.touches[0].clientY-y0;if(Math.abs(dy)>8)moved=true;if(!isFull)stage.style.transform=`translateY(${dy*.35}px)`},{passive:false});
-  t.addEventListener("touchend",e=>{
-    e.preventDefault();stage.style.transform="";
-    const p=e.changedTouches[0],dy=p.clientY-y0,dx=p.clientX-x0;
-    if(isFull){if(!moved)stage.classList.contains("idle")?wake():togglePlay();return}
-    if(Math.abs(dy)>45&&Math.abs(dy)>Math.abs(dx))go(dy<0?1:-1);
-    else if(!moved&&Date.now()-t0<400)togglePlay();
-  },{passive:false});
-  t.addEventListener("click",()=>{if(isFull&&stage.classList.contains("idle"))wake();else togglePlay()});        // mouse pe calculator
-  let lastW=0;
-  t.addEventListener("wheel",e=>{e.preventDefault();if(isFull)return;if(Math.abs(e.deltaY)>20&&Date.now()-lastW>600){lastW=Date.now();go(e.deltaY>0?1:-1)}},{passive:false});
+  const t=$("touch");let y0=0,t0=0,moved=false;
+  t.addEventListener("touchstart",e=>{y0=e.touches[0].clientY;t0=Date.now();moved=false},{passive:true});
+  t.addEventListener("touchmove",e=>{e.preventDefault();if(Math.abs(e.touches[0].clientY-y0)>8)moved=true},{passive:false});
+  t.addEventListener("touchend",e=>{e.preventDefault();if(!moved&&Date.now()-t0<600)stage.classList.contains("idle")?wake():togglePlay()},{passive:false});
+  t.addEventListener("click",()=>{if(stage.classList.contains("idle"))wake();else togglePlay()});        // mouse pe calculator
+  t.addEventListener("wheel",e=>e.preventDefault(),{passive:false});
 })();
 
 // clipurile lungi din feed NU pornesc singure: pornesc doar când apeși pe ele,
@@ -2265,90 +2201,6 @@ const vio=new IntersectionObserver(es=>es.forEach(e=>{
 }),{threshold:[0,.35]});
 function watchPlayers(root){root.querySelectorAll(".player:not([data-w])").forEach(b=>{b.dataset.w=1;vio.observe(b)})}
 function stopAll(){deactivate()}
-
-// ── algoritmul Shorts: învață ce-ți place (inimă, cât te uiți, ce sari) și-ți arată mai des genul ăla ──
-S.taste=S.taste||{w:{},c:{},k:{},n:0};
-const STOPW=new Set("shorts short youtube viral video videos with that this your youre from have will what when they them their about just like more than then into only also very motivation motivational shortsfeed fyp foryou trending reels tiktok".split(" "));
-const kws=t=>[...new Set(String(t||"").toLowerCase().replace(/#/g," ").normalize("NFD").replace(/[\u0300-\u036f]/g,"").split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!STOPW.has(w)))].slice(0,8);
-function taste(it,amt){
-  if(!it)return;const T=S.taste,who=it.who||it.ch;
-  const add=(o,k,v)=>{o[k]=Math.max(-6,Math.min(12,(o[k]||0)+v));if(Math.abs(o[k])<.05)delete o[k]};
-  if(who)add(T.w,who,amt);if(it.c)add(T.c,it.c,amt*.5);kws(it.t).forEach(k=>add(T.k,k,amt*.45));
-  const ks=Object.keys(T.k);if(ks.length>400)ks.sort((a,b)=>Math.abs(T.k[a])-Math.abs(T.k[b])).slice(0,ks.length-400).forEach(k=>delete T.k[k]);
-  T.n++;save();
-}
-function affinity(it){
-  const T=S.taste,who=it.who||it.ch;
-  const raw=(T.w[who]||0)+(T.c[it.c]||0)*.6+kws(it.t).reduce((a,k)=>a+(T.k[k]||0),0)*.5;
-  return Math.tanh(raw/5);
-}
-// ordinea: ce-ți place mult vine mai des, dar un sfert din locuri rămân pentru lucruri noi (ca să descoperi)
-function rankShorts(arr){
-  const now=Date.now();
-  const sc=x=>{let v=Math.random();const t=S.seen[x.id];if(t){const h=(now-t)/36e5;v+=h<12?3:h<48?2:h<168?1:.4}return v-1.6*affinity(x)};
-  const fav=arr.map(x=>[sc(x),x]).sort((a,b)=>a[0]-b[0]).map(p=>p[1]);
-  const fresh=mix(arr),out=[],used=new Set();let i=0,j=0;
-  while(out.length<arr.length){
-    const pick=(out.length%4===3)?fresh:fav;let x;
-    if(pick===fresh){while(j<fresh.length&&used.has(fresh[j].id))j++;x=fresh[j++]}
-    else{while(i<fav.length&&used.has(fav[i].id))i++;x=fav[i++]}
-    if(!x){x=(pick===fresh?fav:fresh).find(y=>!used.has(y.id));if(!x)break}
-    used.add(x.id);out.push(x);
-  }
-  // nu trei la rând de la aceeași persoană
-  for(let k=2;k<out.length;k++){const w=o=>o.who||o.ch;if(w(out[k])===w(out[k-1])&&w(out[k])===w(out[k-2])){const m=out.findIndex((y,q)=>q>k&&w(y)!==w(out[k]));if(m>0)[out[k],out[m]]=[out[m],out[k]]}}
-  return out;
-}
-// după o inimă, reordonăm ce urmează (de la al doilea Short încolo), ca efectul să se vadă imediat
-function reorderAhead(){
-  const box=$("v-shorts"),all=[...box.querySelectorAll(".short")];
-  const cur=active&&active.closest(".short");const k=all.indexOf(cur);if(k<0)return;
-  const ahead=all.slice(k+2);if(ahead.length<3)return;
-  const order=rankShorts(ahead.map(el=>byId(el.querySelector(".sframe").dataset.sid)).filter(Boolean)).map(x=>x.id);
-  const byS=new Map(ahead.map(el=>[el.querySelector(".sframe").dataset.sid,el]));
-  order.forEach(id=>{const el=byS.get(id);if(el)box.appendChild(el)});
-}
-// cât te uiți contează: până la capăt = îți place, sărit repede = mai rar
-let sw=null;
-function swEnd(){
-  if(!sw)return;const it=byId(sw.id),dt=(Date.now()-sw.t)/1000;
-  if(it){if(sw.loops>0||dt>25)taste(it,.5);else if(dt<2.5)taste(it,-.25)}
-  sw=null;
-}
-
-// Shorts pe ecran întreg; fiecare pornește când ajunge în centru
-let shortsIO=null;
-// alegi cu cine vrei Shorts: amestecat sau o singură persoană
-S.shortWho=S.shortWho||"";
-const whoOf=v=>v.who||v.ch||"";
-function peopleBar(){
-  const all=vids().filter(v=>v.s&&!S.hidden.includes(v.id)),cnt={};all.forEach(v=>{const w=whoOf(v);if(w&&w!=="YouTube")cnt[w]=(cnt[w]||0)+1});
-  const ppl=Object.entries(cnt).filter(([,n])=>n>=3).sort((a,b)=>b[1]-a[1]);
-  let bar=$("s-people");
-  if(!bar){bar=document.createElement("div");bar.id="s-people";document.body.appendChild(bar)}
-  bar.innerHTML=[["","🔀 Amestecat",all.length],...ppl.map(([w,n])=>[w,w,n])].map(([k,l,n])=>`<button data-who="${esc(k)}" aria-pressed="${S.shortWho===k}">${esc(l)}<small>${n}</small></button>`).join("");
-  bar.hidden=false;
-  const on=bar.querySelector('[aria-pressed="true"]');if(on)on.scrollIntoView({inline:"center",block:"nearest"});
-}
-document.addEventListener("click",e=>{const b=e.target.closest("#s-people [data-who]");if(!b)return;e.stopPropagation();
-  S.shortWho=b.dataset.who;save();deactivate();buildShorts();toast(S.shortWho?`Shorts cu ${S.shortWho}`:"Shorts amestecate")},true);
-function buildShorts(startId){
-  peopleBar();
-  let pool=vids().filter(v=>v.s);
-  if(S.shortWho&&!startId){const f=pool.filter(v=>whoOf(v)===S.shortWho);if(f.length)pool=f;else{S.shortWho="";save();peopleBar()}}
-  const list=rankShorts(pool);
-  if(startId){const i=list.findIndex(v=>v.id===startId);if(i>0)list.unshift(...list.splice(i,1))}
-  const box=$("v-shorts");
-  if(shortsIO)shortsIO.disconnect();
-  if(!list.length){box.innerHTML=`<div class="short"><div class="empty" style="color:#aaa">Shorts apar aici după prima actualizare automată.</div></div>`;return}
-  box.innerHTML=list.map(s=>`<div class="short"><div class="sframe" data-sid="${s.id}">${thumb(s.id)}</div></div>`).join("");
-  box.scrollTop=0;
-  shortsIO=new IntersectionObserver(es=>es.forEach(e=>{
-    const f=e.target.querySelector(".sframe");
-    if(e.isIntersecting)activate(f);else deactivate(f);
-  }),{root:box,threshold:.7});
-  box.querySelectorAll(".short").forEach(el=>shortsIO.observe(el));
-}
 
 // ── notificări pentru jurnal (Web Push, trimise seara de un robot GitHub) ──
 const VAPID_PUB="BFLdN-lnEhP6FkPRWUgjbHxoQiTXPMqUe2qryQs5AJClUp_dSXkpH4SEyzZ6fp4Gc9N7IrgD4gLRFwLH4jTuaOo";
@@ -2395,24 +2247,20 @@ $("jn-test").addEventListener("click",async()=>{
     reg.showNotification("Jurnalul de seară",{body:"Așa va arăta reamintirea. Atinge ca să deschizi jurnalul.",icon:"icon-192.png",badge:"icon-192.png",tag:"jurnal",data:{url:"./?open=jurnal"}});
   }catch(e){toast("Nu pot arăta notificarea aici")}
 });
-$("tz-reset").addEventListener("click",()=>{if(!confirm("Ștergi ce a învățat algoritmul despre Shorts?"))return;S.taste={w:{},c:{},k:{},n:0};save();settings();toast("Preferințe resetate")});
 // deschiderea directă a jurnalului (din notificare)
 function openFromLink(){if(/open=jurnal/.test(location.search)||location.hash==="#jurnal"){history.replaceState(null,"",location.pathname);switchTo("feed");setTimeout(openJournal,400)}}
 if(navigator.serviceWorker)navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.open==="jurnal"){switchTo("feed");setTimeout(openJournal,300)}});
 
 function settings(){
   jnRender();
-  {const T=S.taste||{w:{}},top=Object.entries(T.w).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
-   const liked=S.saved.filter(id=>{const x=byId(id);return x&&x.s}).length;
-   $("tz-st").textContent=liked||top.length?`Ai apreciat ${liked} Shorts.${top.length?" Îți arăt mai des: "+top.join(", ")+".":""}`:"Încă nu a învățat nimic: apasă inima pe Shorts-urile care îți plac.";}
-  const v=vids();$("st-v").textContent=v.filter(x=>!x.s).length;$("st-s").textContent=v.filter(x=>x.s).length;
+  const v=vids();$("st-v").textContent=v.length;
   $("st-q").textContent=quotes.length+ideas.length+threads.length;
-  const ns=S.saved.filter(id=>byId(id)).length;$("sv-n").textContent=ns+(ns===1?" element":" elemente");
+  const ns=S.saved.filter(id=>{const x=byId(id);return x&&!x.s}).length;$("sv-n").textContent=ns+(ns===1?" element":" elemente");
   $("st-u").textContent=FEED.updated?"Ultima actualizare automată: "+new Date(FEED.updated).toLocaleString("ro-RO"):"";
   $("vcat").innerHTML=Object.entries(CATS).map(([k,x])=>`<option value="${k}">${x}</option>`).join("");
   fetch("channels.json?t="+Date.now()).then(r=>r.json()).then(cfg=>{
     $("chans").innerHTML=(cfg.persons||[]).map(c=>{const mine=FEED.items.filter(i=>i.who===c.name);
-      return `<div class="row">${dotc(c.c)}<div><b>${esc(c.name)}</b><small>${CATS[c.c]}</small></div><span class="n">${mine.filter(i=>!i.s).length} clipuri · ${mine.filter(i=>i.s).length} shorts</span></div>`}).join("");
+      return `<div class="row">${dotc(c.c)}<div><b>${esc(c.name)}</b><small>${CATS[c.c]}</small></div><span class="n">${mine.length} clipuri</span></div>`}).join("");
   }).catch(()=>{});
 }
 
@@ -2421,6 +2269,7 @@ async function loadFeed(user){
   const r=$("refresh");r.classList.add("spin");
   try{
     const data=await (await fetch("feed.json?t="+Date.now(),{cache:"no-store"})).json();
+    data.items=(data.items||[]).filter(i=>!i.s);
     const before=new Set(FEED.items.map(i=>i.id));
     const first=!FEED.items.length;
     if(first)await Promise.race([artP,new Promise(r=>setTimeout(r,1500))]);
@@ -2439,12 +2288,10 @@ document.addEventListener("click",async e=>{
   if(qc&&!e.target.closest("#qpop")){openQuote(qc.dataset.q);return}
   const snd=e.target.closest(".sound");
   if(snd){if(soundIsOn()){muteByUser();toast("Sunet oprit")}else{unlockSound();toast("Sunet pornit")}return}
-  const p=e.target.closest(".player,.sframe");
+  const p=e.target.closest(".player");
   if(p){if(active===p)togglePlay();else{activate(p);unlockSound()}return}
-  const st=e.target.closest(".sthumb,.scard");
-  if(st){switchTo("shorts",st.dataset.short);return}
   const ch=e.target.closest(".chip");
-  if(ch){if(ch.dataset.c==="shorts"){switchTo("shorts");return}cat=ch.dataset.c;S.fmode=cat;save();chips();resetFeed();window.scrollTo(0,0);return}
+  if(ch){cat=ch.dataset.c;S.fmode=cat;save();chips();resetFeed();window.scrollTo(0,0);return}
   const a=e.target.closest("[data-a]");
   if(a&&a.dataset.a==="expand"){
     const art=a.closest(".thread");art.querySelectorAll(".th-parts li").forEach(li=>li.hidden=false);a.remove();return;
@@ -2452,12 +2299,9 @@ document.addEventListener("click",async e=>{
   if(a){
     const id=a.dataset.id;
     if(a.dataset.a==="save"){const on=!S.saved.includes(id);S.saved=on?[id,...S.saved]:S.saved.filter(x=>x!==id);a.setAttribute("aria-pressed",on);
-      const it=byId(id);
-      if(it&&it.s){taste(it,on?2.5:-2.5);if(on){reorderAhead();a.classList.remove("pop");void a.offsetWidth;a.classList.add("pop")}toast(on?"Îți place — îți arăt mai des Shorts ca ăsta":"Am scos aprecierea")}
-      else toast(on?"Salvat":"Scos din salvate")}
-    if(a.dataset.a==="hide"){const hi=byId(id);if(hi&&hi.s)taste(hi,-1.5);S.clips=S.clips.filter(c=>c.id!==id);if(!S.hidden.includes(id))S.hidden.push(id);S.saved=S.saved.filter(x=>x!==id);
-      let it=a.closest(".item,.short");
-      if(a.closest("#stage")&&active){it=active.closest(".short");const nx=it&&it.nextElementSibling;deactivate();if(nx)nx.scrollIntoView({behavior:"smooth"})}
+      toast(on?"Salvat":"Scos din salvate")}
+    if(a.dataset.a==="hide"){S.clips=S.clips.filter(c=>c.id!==id);if(!S.hidden.includes(id))S.hidden.push(id);S.saved=S.saved.filter(x=>x!==id);
+      const it=a.closest(".item");
       if(it)it.remove();toast("Nu-ți mai arăt asta")}
     if(a.dataset.a==="img"){const x=byId(id);if(x)quoteImage(x).catch(()=>toast("Nu am putut crea imaginea"));return}
     if(a.dataset.a==="copy"){const x=byId(id);const txt=x.k==="q"?`„${x.t}” — ${x.who}`:x.k==="t"?`${x.h} — ${x.who}\n\n${x.parts.map((p,i)=>`${i+1}. ${p}`).join("\n\n")}`:`${x.h}: ${x.t}`;try{await navigator.clipboard.writeText(txt);toast("Copiat")}catch(err){toast("Nu am putut copia")}}
@@ -2499,25 +2343,23 @@ function showNextCar(on){
   if(ncLoaded){ncFirst();try{const w=$("nc-frame").contentWindow;w.NC&&w.NC.reload()}catch(e){}ncIntroOut()}
 }
 addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.imp==="azi")homeAzi()});
-$("go-shorts").addEventListener("click",()=>switchTo("shorts"));
-function switchTo(v,startShort){
+function switchTo(v){
   stopAll();
-  const navV=v==="saved"?"set":v==="shorts"?"feed":v;
+  const navV=v==="saved"?"set":v;
   document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===navV));
   moveInd();
   VIEWS.forEach(x=>{const el=$("v-"+x),show=x===v;el.hidden=!show;if(show){el.classList.remove("enter");void el.offsetWidth;el.classList.add("enter");clearTimeout(el._en);el._en=setTimeout(()=>el.classList.remove("enter"),900)}});
   if(v==="azi")renderAzi();
   if(v==="raft"){renderShelf();window.Grow&&Grow.renderNotes()}
   if(window.Sport){if(v==="sport"){Sport.show();window.Health&&Health.show()}else Sport.hide()}
-  $("v-shorts").hidden=v!=="shorts";$("hdr").hidden=v!=="feed";$("newpill").hidden=true;
-  $("nav").classList.toggle("dark",v==="shorts"||v==="nextcar");
+  $("hdr").hidden=v!=="feed";$("newpill").hidden=true;
+  $("nav").classList.toggle("dark",v==="nextcar");
   showNextCar(v==="nextcar");
-  if(v==="shorts")buildShorts(startShort);else{if(shortsIO){shortsIO.disconnect();$("v-shorts").innerHTML=""}if($("s-people"))$("s-people").hidden=true}
   if(v==="saved")renderSaved();
   if(v==="set"){settings();window.Music&&Music.settingsUI()}
-  $("mus-f").hidden=v==="feed"||v==="shorts"||v==="nextcar";
+  $("mus-f").hidden=v==="feed"||v==="nextcar";
   window.Music&&Music.refresh();
-  if(v!=="shorts")window.scrollTo(0,0);
+  window.scrollTo(0,0);
 }
 $("open-saved").addEventListener("click",()=>switchTo("saved"));
 // copie de siguranță: ca să muți datele când adaugi din nou aplicația pe ecran
@@ -2542,7 +2384,7 @@ $("bkp-imp").addEventListener("change",async e=>{
 });
 $("sv-back").addEventListener("click",()=>switchTo("set"));
 function renderSaved(){
-  const list=S.saved.map(byId).filter(Boolean).map(x=>x.k?x:{k:"v",...x});
+  const list=S.saved.map(byId).filter(x=>x&&!x.s).map(x=>x.k?x:{k:"v",...x});
   $("saved").innerHTML=list.length?list.map(render).join(""):`<div class="empty">Apasă inimioara pe un citat sau un clip ca să-l găsești aici.</div>`;
   watchPlayers($("saved"));watchQuotes($("saved"));
 }
@@ -2551,7 +2393,8 @@ $("addv").addEventListener("submit",e=>{
   const u=$("vurl").value.trim();
   const m=u.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
   if(!m){toast("Linkul nu pare de YouTube");return}
-  S.clips.unshift({id:m[1],t:"Clip adăugat de tine",ch:"Adăugat de tine",c:$("vcat").value,p:new Date().toISOString(),s:/\/shorts\//.test(u),v:0});
+  if(/\/shorts\//.test(u)){toast("E un Short. Aici intră doar filme lungi");return}
+  S.clips.unshift({id:m[1],t:"Clip adăugat de tine",ch:"Adăugat de tine",c:$("vcat").value,p:new Date().toISOString(),s:false,v:0});
   save();$("addv").reset();toast("Adăugat în feed");settings();
 });
 
@@ -3686,6 +3529,7 @@ if("serviceWorker" in navigator){
 <script src="tts.js"></script>
 <script src="news.js"></script>
 <script src="sage.js"></script>
+<script src="plan27.js"></script>
 <script src="grow.js"></script>
 <script src="music.js"></script>
 </body>

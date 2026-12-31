@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """HTube — aduce clipurile noi pentru persoanele din channels.json și scrie feed.json.
-1) canalele oficiale, prin fluxurile RSS publice YouTube (video + Shorts separat);
-2) căutări pe tot YouTube-ul (Shorts și podcasturi de pe alte conturi), filtrate după nume.
+Doar filme lungi: Shorts-urile și clipurile sub 3 minute nu intră în feed.
+1) canalele oficiale, prin fluxurile RSS publice YouTube (lista „fără Shorts” a canalului);
+2) căutări pe tot YouTube-ul (interviuri, podcasturi, discursuri de pe alte conturi), filtrate după nume.
 Rulează automat pe GitHub Actions. Fără chei API."""
-import json, re, sys, time, unicodedata, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+import json, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -12,6 +13,8 @@ CFG = json.loads((ROOT / "channels.json").read_text(encoding="utf-8"))
 FEED = ROOT / "feed.json"
 IDS = ROOT / "channel_ids.json"
 MAX_ITEMS = 2500
+MIN_SECS = 180          # sub 3 minute = clip scurt, nu intră
+CHECKS = 200            # câte clipuri vechi verificăm la o rulare dacă sunt de fapt Shorts
 NOW = datetime.now(timezone.utc)
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
       "Accept-Language": "en-US,en;q=0.8", "Cookie": "CONSENT=YES+1; SOCS=CAI; PREF=hl=en&gl=US"}
@@ -46,7 +49,7 @@ def resolve(ref, cache):
     raise RuntimeError("nu am găsit ID pentru " + ref)
 
 
-def rss(xml, person, short, origin=1):
+def rss(xml, person, origin=1):
     """origin 1 = canal oficial; 2 = canal de fani dedicat (se aplică filtrele, numele poate fi și în descriere)."""
     out = []
     for e in ET.fromstring(xml).findall("a:entry", NS):
@@ -57,7 +60,7 @@ def rss(xml, person, short, origin=1):
         ch = e.findtext("a:author/a:name", namespaces=NS) or person["name"]
         it = {"id": vid, "t": title, "who": person["name"], "ch": ch, "c": person["c"],
               "p": e.findtext("a:published", namespaces=NS) or NOW.isoformat(),
-              "s": short if short is not None else "#shorts" in title.lower(), "o": origin}
+              "s": False, "l": 1, "o": origin}
         if origin == 2:
             it["_d"] = (e.findtext("media:group/media:description", namespaces=NS) or "")[:600]
         out.append(it)
@@ -66,15 +69,25 @@ def rss(xml, person, short, origin=1):
 
 def channel_items(ref, person, cache, origin):
     cid = resolve(ref, cache)
-    part = []
-    for prefix, short in (("UULF", False), ("UUSH", True)):
-        try:
-            part += rss(get(f"https://www.youtube.com/feeds/videos.xml?playlist_id={prefix}{cid[2:]}"), person, short, origin)
-        except Exception:
-            pass
-    if not part:
-        part = rss(get(f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}"), person, None, origin)
-    return part
+    # UULF = doar filmele lungi ale canalului (fără Shorts și fără live)
+    return rss(get(f"https://www.youtube.com/feeds/videos.xml?playlist_id=UULF{cid[2:]}"), person, origin)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def is_short(vid):
+    """True = Short, False = film normal, None = nu știm. YouTube trimite filmele normale de la /shorts/ID la /watch."""
+    try:
+        urllib.request.build_opener(NoRedirect).open(
+            urllib.request.Request("https://www.youtube.com/shorts/" + vid, headers=UA, method="HEAD"), timeout=15)
+        return True
+    except urllib.error.HTTPError as e:
+        return False if e.code in (301, 302, 303, 307, 308) and "/watch" in (e.headers.get("Location") or "") else None
+    except Exception:
+        return None
 
 
 def norm(s):
@@ -84,8 +97,8 @@ def norm(s):
 def walk(node, found):
     if isinstance(node, dict):
         for k, v in node.items():
-            if k in ("videoRenderer", "reelItemRenderer", "shortsLockupViewModel"):
-                found.append((k, v))
+            if k == "videoRenderer":
+                found.append(v)
             else:
                 walk(v, found)
     elif isinstance(node, list):
@@ -120,36 +133,27 @@ def secs(s):
     return t
 
 
-def search(q, person):
-    html = get("https://www.youtube.com/results?" + urllib.parse.urlencode({"search_query": q, "hl": "en", "gl": "US"}))
+def search(q, person, sp):
+    """sp = filtrul de durată al căutării YouTube. Întoarce (filme lungi, id-uri prea scurte)."""
+    html = get("https://www.youtube.com/results?" + urllib.parse.urlencode({"search_query": q, "sp": sp, "hl": "en", "gl": "US"}))
     m = re.search(r"var ytInitialData\s*=\s*(\{.*?\});\s*</script>", html, re.S)
     if not m:
-        return []
+        return [], set()
     found = []
     walk(json.loads(m.group(1)), found)
-    out = []
-    for kind, v in found:
-        if kind == "videoRenderer":
-            vid, title = v.get("videoId"), text(v.get("title"))
-            ch = text(v.get("ownerText")) or text(v.get("longBylineText"))
-            dur = secs(text(v.get("lengthText")))
-            if not dur:  # live sau fără durată
-                continue
-            short = dur <= 75 or "#short" in title.lower()
-            pub = rel_date(text(v.get("publishedTimeText")))
-        elif kind == "reelItemRenderer":
-            vid, title, ch, short, pub = v.get("videoId"), text(v.get("headline")), "", True, NOW
-        else:
-            try:
-                vid = v["onTap"]["innertubeCommand"]["reelWatchEndpoint"]["videoId"]
-            except Exception:
-                continue
-            title = (v.get("overlayMetadata", {}).get("primaryText", {}) or {}).get("content", "")
-            ch, short, pub = "", True, NOW
-        if vid and title:
-            out.append({"id": vid, "t": title, "who": person["name"], "ch": ch or "YouTube", "c": person["c"],
-                        "p": pub.isoformat(timespec="seconds"), "s": short, "o": 0})
-    return out
+    out, tiny = [], set()
+    for v in found:
+        vid, title = v.get("videoId"), text(v.get("title"))
+        ch = text(v.get("ownerText")) or text(v.get("longBylineText"))
+        dur = secs(text(v.get("lengthText")))
+        if not vid or not title or not dur:  # live sau fără durată
+            continue
+        if dur < MIN_SECS or "#short" in title.lower():
+            tiny.add(vid)
+            continue
+        out.append({"id": vid, "t": title, "who": person["name"], "ch": ch or "YouTube", "c": person["c"],
+                    "p": rel_date(text(v.get("publishedTimeText"))).isoformat(timespec="seconds"), "s": False, "l": 1, "o": 0})
+    return out, tiny
 
 
 def keep(item, person, block):
@@ -163,8 +167,8 @@ def keep(item, person, block):
         return False
     if any(w in t for w in person.get("block", [])):
         return False
-    # Shorts au titluri foarte scurte: pentru ele ajunge lista de excluderi; clipurile lungi trebuie să fie clar motivaționale
-    if person.get("allow") and not item["s"] and not any(w in t for w in person["allow"]):
+    # la persoanele cu listă „allow”, filmele trebuie să fie clar motivaționale
+    if person.get("allow") and not any(w in t for w in person["allow"]):
         return False
     return True
 
@@ -174,8 +178,8 @@ def main():
     old = json.loads(FEED.read_text()).get("items", []) if FEED.exists() else []
     names = {p["name"] for p in CFG["persons"]}
     block = [w.lower() for w in CFG.get("block_words", [])]
-    merged = {i["id"]: i for i in old if i.get("who") in names}
-    log = []
+    merged = {i["id"]: i for i in old if i.get("who") in names and not i.get("s") and "#short" not in i["t"].lower()}
+    log, tiny = [], set()
     for person in CFG["persons"]:
         got = []
         for origin, key in ((1, "channels"), (2, "fan_channels")):
@@ -185,11 +189,14 @@ def main():
                 except Exception as e:
                     log.append(f"  ! {person['name']} {ref}: {e}")
         for q in person.get("search", []):
-            try:
-                got += search(q, person)
-                time.sleep(1)
-            except Exception as e:
-                log.append(f"  ! {person['name']} căutare '{q}': {e}")
+            for sp in ("EgIYAw==", "EgIYAg=="):  # 4–20 de minute, apoi peste 20 de minute
+                try:
+                    a, b = search(q, person, sp)
+                    got += a
+                    tiny |= b
+                    time.sleep(1)
+                except Exception as e:
+                    log.append(f"  ! {person['name']} căutare '{q}': {e}")
         n = 0
         for it in got:
             if not keep(it, person, block):
@@ -200,15 +207,27 @@ def main():
                 it["p"] = prev["p"]  # păstrăm data primei apariții pentru clipurile găsite prin căutare
             merged[it["id"]] = it
             n += 1
-        sh = [i for i in got if i["s"]]
-        log.append(f"{person['name']}: {n} păstrate din {len(got)} găsite; shorts găsite {len(sh)}, păstrate {sum(1 for i in sh if keep(i, person, block))}"
-                   + (f"; ex. respins: {[i['t'][:50] for i in sh if not keep(i, person, block)][:3]}" if sh else ""))
+        log.append(f"{person['name']}: {n} păstrate din {len(got)} găsite")
+    for vid in tiny:
+        merged.pop(vid, None)
+    # clipurile adunate înainte de regula „doar lungi”: le verificăm pe rând și scoatem Shorts-urile
+    todo = [i for i in merged.values() if not i.get("l")][:CHECKS]
+    gone = 0
+    for it in todo:
+        r = is_short(it["id"])
+        if r:
+            merged.pop(it["id"], None)
+            gone += 1
+        elif r is False:
+            it["l"] = 1
+        time.sleep(0.15)
+    log.append(f"Verificate {len(todo)} clipuri vechi, {gone} erau Shorts; rămase neverificate {sum(1 for i in merged.values() if not i.get('l'))}")
     items = sorted(merged.values(), key=lambda x: x["p"], reverse=True)[:MAX_ITEMS]
     FEED.write_text(json.dumps({"updated": NOW.isoformat(timespec="seconds"), "log": log, "items": items},
                                ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     IDS.write_text(json.dumps(cache, indent=1))
     print("\n".join(log))
-    print(f"Total în feed: {len(items)} (shorts: {sum(1 for i in items if i['s'])})")
+    print(f"Total în feed: {len(items)} filme lungi")
     if not items:
         sys.exit(1)
 

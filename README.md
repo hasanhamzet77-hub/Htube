@@ -13,9 +13,9 @@ La pornire: bustul stoicului cu coroană (`brand/intro.jpg`) apare peste scene d
 
 ## Cum se actualizează
 
-- La fiecare **2 ore**, GitHub rulează automat `scripts/update_feed.py`, care aduce clipurile noi (video și Shorts) de pe canalele din `channels.json` și le scrie în `feed.json`.
+- La fiecare **2 ore**, GitHub rulează automat `scripts/update_feed.py`, care aduce clipurile noi (doar filme lungi, fără Shorts) de pe canalele din `channels.json` și le scrie în `feed.json`.
 - Aplicația verifică feed-ul când o deschizi, când revii în ea și la fiecare 10 minute. Clipurile noi apar cu eticheta **NOU** sau ca buton „↑ clipuri noi”.
-- Butonul ↻ din colț reamestecă feed-ul. Feed-ul nu se termină: clipurile, citatele, ideile și benzile de Shorts se amestecă la infinit.
+- Butonul ↻ din colț reamestecă feed-ul. Feed-ul nu se termină: clipurile, citatele și ideile se amestecă la infinit.
 - Actualizare manuală: pe GitHub → **Actions** → „Actualizează feed-ul HTube” → **Run workflow**.
 
 ## Cum adaugi sau scoți canale
@@ -28,8 +28,7 @@ Player-ul e cel oficial YouTube. Pe iPhone, player-ul din HTube nu poate folosi 
 
 ## Ce e în aplicație
 
-- **Feed**: clipuri, citate, idei și Shorts, amestecate. Fiecare citat are dedesubt o imagine din colecția `art/` (statui stoice, arhangheli, fresce, samurai, bătălii, furtuni), alese după autor și temă; fiecare imagine are 3 variante (decupaj și ton: alb-negru, auriu, roșu). Imaginea se apropie lent cât e pe ecran; butonul ⬇ o salvează ca imagine 1080×1350 de trimis mai departe; filtre pe categorii. Clipurile lungi pornesc doar când apeși pe ele. La fiecare refresh vine alt conținut: aplicația ține minte ce ți-a arătat deja și pune la final ce ai văzut recent; două clipuri de la aceeași persoană nu vin unul după altul.
-- **Shorts**: ecran întreg, derulezi în sus și pornesc singure.
+- **Feed**: filme lungi, citate și idei, amestecate. Fiecare citat are dedesubt o imagine din colecția `art/` (statui stoice, arhangheli, fresce, samurai, bătălii, furtuni), alese după autor și temă; fiecare imagine are 3 variante (decupaj și ton: alb-negru, auriu, roșu). Imaginea se apropie lent cât e pe ecran; butonul ⬇ o salvează ca imagine 1080×1350 de trimis mai departe; filtre pe categorii. Clipurile lungi pornesc doar când apeși pe ele. La fiecare refresh vine alt conținut: aplicația ține minte ce ți-a arătat deja și pune la final ce ai văzut recent; două clipuri de la aceeași persoană nu vin unul după altul.
 - **Azi**: citatul zilei, obiceiuri ca bandă orizontală (fiecare cu emoji-ul lui, un inel de 30 de puncte pentru ultimele 30 de zile și seria de zile dedesubt; atingi emoji-ul ca să bifezi; obicei nou = alegi un emoji de pe tastatură), timer de meditație (5/10/15/20 min, clopoțel, respirație ghidată, ecranul rămâne aprins).
 - **Sport** (între Azi și Raft): programul tău de luni până duminică (un mușchi pe zi, 3 exerciții × 3 serii). Sus vezi ziua și exercițiile, la mijloc un corp 3D musculos (ca o statuie de marmură) care face exercițiul; mușchii lucrați se aprind în roșu (principali) și roșu deschis (secundari). Îl rotești cu degetul. „Începe antrenamentul” pornește cronometrul: numărul de repetări urmează ritmul modelului, „Serie gata” pornește pauza cu numărătoare inversă și clopoțel, la final se bifează obiceiul „Mișcare / sport”.
 - **Test de stare**: dimineața, la prima deschidere după ora 3, apare „Cum te simți azi?” cu trei fețe (fericit, neutru, trist) până îl completezi. În Azi vezi luna: câte zile fericit, neutru, trist și un calendar colorat.
